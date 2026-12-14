@@ -37,3 +37,6 @@ Questo kit serve a raccogliere **oggi** i ricordi e le conoscenze di una persona
 - **L'originale non si tocca.** La registrazione originale si conserva sempre, intatta, accanto a qualunque trascrizione o riassunto.
 - **Niente registrazioni di nascosto.** Solo con consenso esplicito.
 - **Chi parla decide.** Cosa raccontare, cosa conservare, con chi condividerlo.
+
+---
+© 2026 Riccardo Frigerio. Tutti i diritti riservati (vedi LICENSE).

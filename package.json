@@ -11,8 +11,9 @@
     "serve": "node scripts/serve.mjs",
     "kit:pdf": "node scripts/kit-pdf.mjs"
   },
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "marked": "^15.0.12"
-  }
+  },
+  "author": "Riccardo Frigerio"
 }

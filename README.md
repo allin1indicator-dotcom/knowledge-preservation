@@ -53,3 +53,6 @@ npm run kit:pdf
 ```
 
 Documentazione: [`docs/architettura.md`](docs/architettura.md) · [`docs/schema-dati.md`](docs/schema-dati.md) · [`docs/privacy-sicurezza.md`](docs/privacy-sicurezza.md) · [`docs/stato-e-limiti.md`](docs/stato-e-limiti.md) · decisioni in [`docs/decisioni/`](docs/decisioni/).
+
+## Copyright
+© 2026 Riccardo Frigerio. Tutti i diritti riservati. Il repository è pubblico solo per consultazione: vedi [`LICENSE`](LICENSE).
