@@ -88,7 +88,7 @@ export function buildPlan(p = {}, opts = {}) {
 
 const STOP_CAPS = new Set(['Io', 'Lui', 'Lei', 'Noi', 'Voi', 'Loro', 'Poi', 'Allora', 'Quando', 'Ma', 'E', 'Si', 'Sì', 'No', 'Il', 'La', 'Lo', 'Le', 'Gli', 'I', 'Un', 'Una', 'Mio', 'Mia', 'Dio', 'Natale', 'Pasqua', 'Che', 'Non', 'Era', 'Ero', 'Eravamo', 'Dopo', 'Prima', 'Però', 'Perché', 'Quindi', 'Comunque', 'Insomma', 'Ecco', 'Beh', 'Mah', 'Ah', 'Oh', 'Sa', 'Guardi', 'Senta', 'Signor', 'Signora', 'Don', 'Zio', 'Zia', 'Nonno', 'Nonna']);
 const PLACE_PREP = /\b(?:a|in|da|di|verso|per)\s+([A-ZÀ-Ý][\wà-ÿ']+(?:\s+[A-ZÀ-Ý][\wà-ÿ']+)?)/g;
-const KIN = /\b(mio|mia|suo|sua)\s+(padre|madre|nonno|nonna|zio|zia|fratello|sorella|cugino|cugina|moglie|marito|figlio|figlia|suocero|suocera|padrino|madrina|maestro|maestra|capo|padrone)\b/gi;
+const KIN = /\b([Mm]io|[Mm]ia|[Ss]uo|[Ss]ua)\s+(padre|madre|nonno|nonna|zio|zia|fratello|sorella|cugino|cugina|moglie|marito|figlio|figlia|suocero|suocera|padrino|madrina|maestro|maestra|capo|padrone)\b(?:\s+([A-ZÀ-Ý][a-zà-ÿ']+))?/g;
 const YEAR = /\b(1[89]\d\d|20[0-4]\d)\b|\b(?:negli\s+)?anni\s+(venti|trenta|quaranta|cinquanta|sessanta|settanta|ottanta|novanta)\b/gi;
 const PROCEDURE = /\b(si faceva|si prendeva|si metteva|bisognava|dovevi|si usava|si lasciava|si mescolava|si tagliava|si cuoceva|prima si|poi si|il trucco|il segreto)\b/i;
 const DECISION = /\b(decisi|ho deciso|abbiamo deciso|scelsi|ho scelto|preferii|rinunciai|accettai|partii|lasciai)\b/i;
@@ -100,8 +100,12 @@ const fill = (arr, x) => arr.map((t) => t.replaceAll('{x}', x));
 
 export function detectCues(text = '') {
   const cues = { people: new Set(), places: new Set(), times: new Set(), procedure: false, decision: false, emotion: false, vague: false, lesson: false };
-  for (const m of text.matchAll(KIN)) cues.people.add(`${m[1].toLowerCase()} ${m[2].toLowerCase()}`);
   const placeWords = new Set();
+  const POSS = { mio: 'suo', mia: 'sua', suo: 'suo', sua: 'sua' };
+  for (const m of text.matchAll(KIN)) {
+    cues.people.add(`${POSS[m[1].toLowerCase()]} ${m[2].toLowerCase()}${m[3] ? ' ' + m[3] : ''}`);
+    if (m[3]) placeWords.add(m[3]);
+  }
   for (const m of text.matchAll(PLACE_PREP)) {
     const w = m[1].trim();
     if (!STOP_CAPS.has(w.split(' ')[0])) { cues.places.add(w); placeWords.add(w.split(' ')[0]); }
@@ -123,11 +127,11 @@ export function detectCues(text = '') {
 }
 
 // Returns [{text, why}] ordered by usefulness, max `limit`.
-export function suggestFollowUps(text = '', limit = 6) {
+export function suggestFollowUps(text = '', limit = 8) {
   const c = detectCues(text);
   const out = [];
   const add = (texts, why) => texts.forEach((t) => out.push({ text: t, why }));
-  if (c.procedure) add(FOLLOW_UPS.procedure, 'descrive un procedimento: chiedi i passi');
+  if (c.procedure) add(FOLLOW_UPS.procedure.slice(0, 2), 'descrive un procedimento: chiedi i passi');
   [...c.people].slice(0, 2).forEach((x) => add(fill(FOLLOW_UPS.person, x).slice(0, 2), `nomina una persona: ${x}`));
   [...c.places].slice(0, 2).forEach((x) => add(fill(FOLLOW_UPS.place, x).slice(0, 1), `nomina un luogo: ${x}`));
   [...c.times].slice(0, 1).forEach((x) => add(fill(FOLLOW_UPS.time, x).slice(0, 1), `riferimento di tempo: ${x}`));
@@ -135,6 +139,7 @@ export function suggestFollowUps(text = '', limit = 6) {
   if (c.emotion) add(FOLLOW_UPS.emotion.slice(0, 1), 'esprime un\'emozione');
   if (c.lesson) add(FOLLOW_UPS.lesson.slice(1), 'enuncia una lezione');
   if (c.vague) add(FOLLOW_UPS.vague, 'risposta generica: chiedi un esempio');
+  if (c.procedure) add(FOLLOW_UPS.procedure.slice(2), 'procedimento: segnali di riuscita e maestro');
   if (!out.length) add(FOLLOW_UPS.generic, 'nessun appiglio specifico');
   const seen = new Set();
   return out.filter((x) => !seen.has(x.text) && seen.add(x.text)).slice(0, limit);
