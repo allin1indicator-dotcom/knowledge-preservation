@@ -29,10 +29,8 @@
 - Eventi storici predefiniti solo per l'Italia (+ alcuni mondiali).
 - Video: si conserva come file originale, senza riproduzione dedicata.
 
-## Lavoro successivo (in ordine)
-1. Prova su iPad reale (registrazione, esportazione su File/iCloud) e correzioni.
-2. Pubblicazione dell'app (Pages o altro hosting statico).
-3. Trascrizione locale nel browser (Whisper WebGPU) per non inviare audio a terzi.
-4. Collegamento «versione diversa» dall'interfaccia (già nel servizio: `relateKnowledge`).
-5. Backend multiutente con ruoli e sincronizzazione (archivi di famiglia/organizzazione).
-6. Ricerca semantica e risposte AI con citazione obbligatoria delle fonti.
+## Lavoro successivo (fasi della decisione 0002)
+1. **Fase 1, preservazione reale:** prova su iPad reale, pubblicazione dell'app, interviste al nonno.
+2. **Fase 2, prodotto personale:** backup verso il cloud dell'utente (E1), trascrizione locale nel browser, «versione diversa» nell'interfaccia (`relateKnowledge` già nel servizio), servizio assistito a pagamento per 10 famiglie o enti (E5).
+3. **Fase 3, patrimonio condiviso:** licenze e revocabilità (E2), terze persone (E3), DPIA (E4), backend con account e ruoli, contributi volontari.
+4. **Fase 4–5:** servizi premium, B2B, grafo delle conoscenze tra testimonianze, ricerca semantica e risposte con citazione obbligatoria.
