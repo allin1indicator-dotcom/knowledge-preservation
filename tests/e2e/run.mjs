@@ -1,0 +1,188 @@
+// End-to-end test of the first-use-case workflow in real Chromium (fake microphone).
+// Run: npm run test:e2e
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { serve } from '../../scripts/serve.mjs';
+import { readZip } from '../../app/js/zip.js';
+
+const PORT = 8765; const BASE = `http://localhost:${PORT}/`;
+const server = await serve(PORT);
+const dir = mkdtempSync(join(tmpdir(), 'kp-e2e-'));
+const wav = join(dir, 'Nuova registrazione 3.wav');
+execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', wav]);
+
+const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+const ctx = await browser.newContext({ acceptDownloads: true, permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+const step = (s) => console.log('·', s);
+const toast = () => page.locator('#toast').textContent();
+
+try {
+  await page.goto(BASE);
+  step('create person');
+  await page.fill('#f-name', 'Giuseppe Rossi');
+  await page.fill('#f-birth_year', '1938');
+  await page.fill('#f-birthplace', 'Cerreto');
+  await page.click('form[data-form=newPerson] button');
+  await page.waitForSelector('h1:has-text("Giuseppe Rossi")');
+
+  step('no consent: session recording disabled');
+  await page.click('[data-act=newSession]');
+  await page.waitForSelector('h1:has-text("Sessione 1")');
+  assert.equal(await page.isDisabled('[data-act=recStart]'), true);
+  await page.goBack();
+  await page.waitForSelector('form[data-form=consent]');
+
+  step('consent');
+  for (const s of ['record_audio', 'transcribe', 'ai_processing', 'share_family']) await page.check(`form[data-form=consent] input[name=${s}]`);
+  await page.click('form[data-form=consent] button.primary');
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Consenso'));
+
+  step('profile personalizes plan');
+  await page.fill('form[data-form=profile] input[name=professions]', 'muratore');
+  await page.fill('form[data-form=profile] input[name=skills]', 'fare il vino');
+  await page.click('form[data-form=profile] button.primary');
+  await page.waitForSelector('text=Mi spiega, passo per passo, come si fa fare il vino?', { state: 'attached' });
+  assert.ok(await page.locator('text=Seconda guerra mondiale').count() > 0);
+
+  step('session: questions and follow-ups');
+  await page.click('a[href^="#session/"]');
+  await page.waitForSelector('h1:has-text("Sessione 1")');
+  await page.locator('[data-act=ask][data-s=asked]').first().click();
+  await page.waitForSelector('.q.done');
+  await page.fill('#livenotes', 'Mio zio Peppino lavorava a Torino. Prima si metteva il mosto nella botte.');
+  await page.click('[data-act=followups]');
+  await page.waitForSelector('#fups >> text=passo per passo');
+  await page.locator('[data-act=keepFollowup]').first().click();
+
+  step('record with microphone');
+  await page.click('[data-act=recStart]');
+  await page.waitForTimeout(2500);
+  await page.click('[data-act=recStop]');
+  await page.waitForSelector('text=registrato nell\'app');
+
+  step('import audio file');
+  await page.setInputFiles('#audiofile', wav);
+  await page.waitForSelector('text=importato da «Nuova registrazione 3.wav»');
+  await page.locator('[data-act=verify]').last().click();
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Integro'));
+  assert.equal(await page.locator('audio').count(), 2);
+
+  step('transcript');
+  await page.selectOption('#f-rec', { index: 2 });
+  await page.fill('#ttext', `[00:00:00] INT: Mi racconta dove è nato?
+[00:00:01] NAR: Sono nato a Cerreto nel 1938, in una casa di pietra.
+[00:00:01.5] NAR: L'uva era pronta quando il chicco si staccava da solo.`);
+  await page.click('form[data-form=addTranscript] button.primary');
+  await page.waitForSelector('text=3 segmenti');
+
+  step('correct a segment');
+  await page.locator('details.q summary').first().click();
+  await page.locator('[data-act=editSeg]').nth(1).click();
+  await page.fill('.txt-edit', 'Sono nato a Cerreto Guidi nel 1938, in una casa di pietra.');
+  await page.click('[data-act=saveSeg]');
+  await page.waitForSelector('.badge:has-text("corretto")', { state: 'attached' });
+
+  step('extraction via copy/paste');
+  await page.locator('[data-act=exPrompt]').click();
+  await page.waitForSelector('pre[id^=exprompt-]:not([hidden])');
+  const clip = await page.locator('pre[id^=exprompt-]').textContent();
+  assert.match(clip, /\[s3 00:00:01\] NAR: L'uva era pronta/);
+  const answer = JSON.stringify({ items: [
+    { type: 'procedure', title: 'Uva pronta', statement: 'Il narratore racconta che l\'uva era pronta quando il chicco si staccava da solo.', quote: 'L\'uva era pronta quando il chicco si staccava da solo', segment_ids: ['s3'], tags: ['vino'] },
+    { type: 'place', title: 'Casa natale', statement: 'È nato in una casa di pietra a Cerreto Guidi.', segment_ids: ['s2'], places: ['Cerreto Guidi'], period: '1938' },
+  ], follow_up_questions: ['Chi le insegnò a fare il vino?'] });
+  await page.locator('textarea[id^=exans-]').fill(answer);
+  await page.click('[data-act=exImport]');
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('2 elementi importati'));
+
+  step('review: confirm, correct, share');
+  await page.goto(`${BASE}#knowledge`);
+  await page.waitForSelector('text=Uva pronta');
+  assert.equal(await page.locator('.badge.b-ai:has-text("Interpretazione AI")').count(), 2);
+  const card1 = page.locator('.card:has(h3:has-text("Uva pronta"))');
+  await card1.locator('[data-act=review][data-s=confirmed]').click();
+  await page.waitForSelector('h3:has-text("Uva pronta")', { state: 'detached' });
+  const card2 = page.locator('.card:has(h3:has-text("Casa natale"))');
+  await card2.locator('[data-act=correctForm]').click();
+  await card2.locator('input[name=title]').fill('La casa natale di pietra');
+  await card2.locator('input[name=note]').fill('titolo più preciso');
+  await card2.locator('form[data-form=correct] button').click();
+  await page.selectOption('#kr', 'confirmed');
+  await page.waitForSelector('h3:has-text("Uva pronta")');
+  await page.locator('.card:has(h3:has-text("Uva pronta")) select[data-change=visibility]').selectOption('family');
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Famiglia'));
+
+  step('search');
+  await page.goto(`${BASE}#search`);
+  await page.fill('#sq', 'chicco');
+  await page.click('form[data-form=search] button');
+  await page.waitForSelector('#results >> text=Uva pronta');
+  assert.ok(await page.locator('#results >> text=Trascrizione').count() >= 1);
+
+  step('persistence after reload');
+  await page.reload();
+  await page.goto(`${BASE}#home`);
+  await page.waitForSelector('text=Giuseppe Rossi');
+
+  step('export full backup');
+  await page.goto(`${BASE}#archive`);
+  await page.waitForSelector('form[data-form=export]');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('form[data-form=export] button')]);
+  const zipPath = join(dir, dl.suggestedFilename());
+  await dl.saveAs(zipPath);
+  const entries = await readZip(readFileSync(zipPath));
+  const data = JSON.parse(new TextDecoder().decode(entries.get('archive.json')));
+  assert.equal(data.recordings.length, 2);
+  assert.equal(data.knowledge.length, 2);
+  assert.ok(data.knowledge.some((k) => k.review.status === 'corrected' && k.versions.length === 1));
+  assert.ok([...entries.keys()].some((n) => /^audio\/\d{4}-\d{2}-\d{2}_rossi-giuseppe_s01_p02\.wav$/.test(n)));
+  assert.deepEqual(new Uint8Array(entries.get([...entries.keys()].find((n) => n.endsWith('p02.wav')))), new Uint8Array(readFileSync(wav)), 'original bytes preserved');
+
+  step('encrypted export + import into a fresh browser profile');
+  await page.fill('form[data-form=export] input[name=pass]', 'una-passphrase-lunga');
+  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('form[data-form=export] button')]);
+  const kpa = join(dir, dl2.suggestedFilename());
+  await dl2.saveAs(kpa);
+  assert.ok(kpa.endsWith('.kpa'));
+  const ctx2 = await browser.newContext();
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => errors.push(e.message));
+  await p2.goto(`${BASE}#archive`);
+  await p2.waitForSelector('form[data-form=import]');
+  await p2.setInputFiles('form[data-form=import] input[type=file]', kpa);
+  await p2.fill('form[data-form=import] input[name=pass]', 'una-passphrase-lunga');
+  await p2.click('form[data-form=import] button');
+  await p2.waitForFunction(() => document.querySelector('#toast').textContent.includes('Importato'));
+  await p2.click('[data-act=verifyAll]');
+  await p2.waitForSelector('text=Tutte integre (2)');
+  await p2.goto(`${BASE}#home`);
+  await p2.waitForSelector('text=Giuseppe Rossi');
+
+  step('family export filters');
+  await page.selectOption('#aud', 'family');
+  await page.fill('form[data-form=export] input[name=pass]', '');
+  const [dl3] = await Promise.all([page.waitForEvent('download'), page.click('form[data-form=export] button')]);
+  const fam = join(dir, dl3.suggestedFilename()); await dl3.saveAs(fam);
+  const famData = JSON.parse(new TextDecoder().decode((await readZip(readFileSync(fam))).get('archive.json')));
+  assert.deepEqual(famData.knowledge.map((k) => k.title), ['Uva pronta']);
+  assert.equal(famData.recordings.length, 0);
+
+  assert.deepEqual(errors.filter((e) => !/favicon/.test(e)), []);
+  console.log('E2E OK');
+} catch (e) {
+  await page.screenshot({ path: join(dir, 'failure.png'), fullPage: true });
+  console.error('E2E FAILED:', e.message, '\nscreenshot:', join(dir, 'failure.png'), '\ntoast:', await toast().catch(() => ''), '\nerrors:', errors);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  server.close();
+}

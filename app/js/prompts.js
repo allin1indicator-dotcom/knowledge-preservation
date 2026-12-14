@@ -1,0 +1,70 @@
+// Prompt builders for an external LLM (Claude app by copy/paste, or Anthropic API).
+// The same text is published in kit/prompt/ (npm run kit).
+import { KNOWLEDGE_TYPES } from './schema.js';
+
+const TYPES = Object.keys(KNOWLEDGE_TYPES).join(', ');
+
+export const EXTRACTION_RULES = `Sei un archivista che preserva testimonianze orali. Dal testo della trascrizione estrai elementi di conoscenza.
+Regole:
+- Estrai SOLO ciò che il narratore (NAR) dice. Le domande dell'intervistatore servono solo come contesto.
+- Non aggiungere fatti, date o nomi che non sono nel testo. Se una data è incerta, scrivila come detta («dopo la guerra»).
+- "quote" deve essere una frase COPIATA ALLA LETTERA dalla trascrizione, oppure stringa vuota.
+- "statement" è una parafrasi fedele in terza persona ("Il narratore racconta che…").
+- "segment_ids" elenca gli id dei segmenti (es. "s12") che sostengono l'elemento. Obbligatorio.
+- Procedimenti e saperi pratici: un elemento "procedure" con i passi in ordine nello statement.
+- Ciò che è incerto, contraddittorio o da chiarire: elemento "open_question".
+- "confidence" = quanto il testo sostiene chiaramente l'elemento: high | medium | low.
+- Tipi ammessi: ${TYPES}.
+Rispondi SOLO con JSON valido, senza testo prima o dopo, in questa forma:
+{"items":[{"type":"…","title":"…","statement":"…","quote":"…","segment_ids":["s1"],"people":["…"],"places":["…"],"period":"…","tags":["…"],"confidence":"medium"}],
+ "follow_up_questions":["domande aperte, non suggestive, per la prossima sessione"]}`;
+
+export function segmentsToText(segments) {
+  return segments.map((s) => `[${s.id}${s.start != null ? ' ' + fmtTime(s.start) : ''}] ${s.speaker || 'NAR'}: ${s.text}`).join('\n');
+}
+
+export function buildExtractionPrompt({ person, session, segments }) {
+  const ctx = [
+    `Narratore: ${person?.name || 'sconosciuto'}${person?.birth_year ? `, nato nel ${person.birth_year}` : ''}${person?.birthplace ? ` a ${person.birthplace}` : ''}.`,
+    session?.date ? `Sessione del ${session.date}${session?.title ? `: ${session.title}` : ''}.` : '',
+  ].filter(Boolean).join('\n');
+  return `${EXTRACTION_RULES}\n\nCONTESTO\n${ctx}\n\nTRASCRIZIONE (id segmento, tempo, parlante, testo)\n${segmentsToText(segments)}`;
+}
+
+export const QUESTION_RULES = `Sei un esperto di storia orale. Prepara domande per la prossima intervista.
+Regole:
+- Domande aperte, una cosa per volta, non suggestive (mai presupporre la risposta o un'emozione).
+- Concrete prima che astratte; partire da luoghi, persone, oggetti, giornate tipiche.
+- Personalizzate sul profilo e su ciò che è già emerso; evitare gli argomenti indicati come da evitare.
+- Per ogni sapere pratico: domande per ricostruire il procedimento passo per passo, errori tipici, segnali di riuscita, da chi è stato imparato.
+- Includere 3 domande per riprendere argomenti rimasti aperti.
+- Tono rispettoso, adatto a una persona anziana; dare del lei salvo indicazione contraria.
+Rispondi SOLO con JSON valido: {"questions":[{"area":"…","text":"…","why":"perché è utile"}]}`;
+
+export function buildQuestionPrompt({ person, knownItems = [], openQuestions = [], focus = '' }) {
+  const p = person || {};
+  const profile = [
+    ['Nome', p.name], ['Anno di nascita', p.birth_year], ['Luogo di nascita', p.birthplace], ['Paese', p.country],
+    ['Luoghi', p.places], ['Mestieri', p.professions], ['Saperi pratici', p.skills], ['Coniuge', p.spouse_name],
+    ['Figli', p.has_children ? 'sì' : ''], ['Nipoti', p.has_grandchildren ? 'sì' : ''], ['Emigrato', p.emigrated ? 'sì' : ''],
+    ['Servizio militare', p.military ? 'sì' : ''], ['Interessi', p.interests], ['Argomenti da evitare', p.avoid_topics],
+    ['Contesto', p.bio_context],
+  ].filter(([, v]) => v && String(v).trim()).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('\n');
+  const known = knownItems.slice(0, 60).map((k) => `- [${k.type}] ${k.title}`).join('\n');
+  const open = openQuestions.slice(0, 20).map((x) => `- ${x}`).join('\n');
+  return `${QUESTION_RULES}\n\nPROFILO\n${profile || '(vuoto)'}\n\nGIÀ RACCOLTO\n${known || '(nulla)'}\n\nDA RIPRENDERE\n${open || '(nulla)'}\n\nFOCUS DELLA PROSSIMA SESSIONE\n${focus || 'libero'}\nGenera 15-25 domande.`;
+}
+
+// Parse an LLM answer: tolerate code fences and leading/trailing prose.
+export function parseJsonAnswer(text) {
+  const t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  try { return JSON.parse(t); } catch { /* fall through */ }
+  const a = t.indexOf('{'); const b = t.lastIndexOf('}');
+  if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));
+  throw new SyntaxError('Nessun JSON valido nella risposta');
+}
+
+export function fmtTime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+}

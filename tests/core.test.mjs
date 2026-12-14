@@ -1,0 +1,231 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Archive, ConsentError, IntegrityError } from '../app/js/archive.js';
+import { MemoryStore } from '../app/js/store.js';
+import { parseTranscript, segmentsToVtt } from '../app/js/transcript.js';
+import { createZip, readZip } from '../app/js/zip.js';
+import { encryptBytes, decryptBytes } from '../app/js/crypto-box.js';
+import { buildPlan, suggestFollowUps, eventsLived } from '../app/js/interview.js';
+import { buildExtractionPrompt, parseJsonAnswer } from '../app/js/prompts.js';
+import { sha256Hex, recordingFileName } from '../app/js/util.js';
+
+const ALL = { record_audio: true, transcribe: true, ai_processing: true, share_family: true };
+const TRANSCRIPT = `[00:00:05] INT: Mi racconta dove è nato?
+[00:00:09] NAR: Sono nato a Cerreto nel 1938, in una casa di pietra.
+[00:00:20] NAR: Mio padre faceva il vino. L'uva era pronta quando il chicco si staccava da solo.
+[00:00:41] NAR: Poi nel 1958 partii per la Germania, a Stoccarda.`;
+
+async function setup(scopes = ALL) {
+  const a = new Archive(new MemoryStore(), { actor: 'test' });
+  const p = await a.createPerson({ name: 'Giuseppe Rossi', birth_year: 1938, birthplace: 'Cerreto' });
+  if (scopes) await a.setConsent(p.id, scopes);
+  const s = await a.createSession(p.id, { date: '2026-12-15' });
+  return { a, p, s };
+}
+
+async function withTranscript() {
+  const ctx = await setup();
+  const rec = await ctx.a.addRecording(ctx.s.id, new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/mp4' }), { original_name: 'Nuova registrazione.m4a' });
+  const t = await ctx.a.addTranscript(ctx.s.id, { segments: parseTranscript(TRANSCRIPT).segments, recording_id: rec.id, source: 'imported:bracket' });
+  return { ...ctx, rec, t };
+}
+
+const EXTRACTION = JSON.stringify({
+  items: [
+    { type: 'procedure', title: 'Quando l\'uva è pronta', statement: 'Il narratore racconta che l\'uva era pronta quando il chicco si staccava da solo.', quote: 'L\'uva era pronta quando il chicco si staccava da solo', segment_ids: ['s3'], people: ['padre'], tags: ['Vino'] },
+    { type: 'decision', title: 'Emigrazione', statement: 'Nel 1958 partì per la Germania.', quote: 'Partii per la Svizzera', segment_ids: ['s4'], places: ['Stoccarda'], period: '1958' },
+    { type: 'fact', title: 'Senza fonte', statement: 'Qualcosa', segment_ids: ['s99'] },
+    { type: 'nonsense', title: 'x', statement: 'y', segment_ids: ['s1'] },
+  ],
+  follow_up_questions: ['Com\'era il viaggio verso la Germania?'],
+});
+
+test('consent gates recording, transcription and AI processing', async () => {
+  const { a, p, s } = await setup(null);
+  await assert.rejects(a.addRecording(s.id, new Blob(['x'])), ConsentError);
+  await a.setConsent(p.id, { record_audio: true });
+  const r = await a.addRecording(s.id, new Blob(['x'], { type: 'audio/mp4' }));
+  assert.equal(r.filename, '2026-12-15_rossi-giuseppe_s01_p01.m4a');
+  await assert.rejects(a.addTranscript(s.id, { segments: [{ text: 'ciao' }] }), ConsentError);
+  await a.setConsent(p.id, { record_audio: true, transcribe: true });
+  const t = await a.addTranscript(s.id, { segments: [{ text: 'ciao' }] });
+  await assert.rejects(a.importExtraction(t.id, EXTRACTION), ConsentError);
+  assert.equal((await a.s.all('consents')).length, 2, 'consent history is append-only');
+});
+
+test('recordings keep original bytes, hash, reject duplicates, verify', async () => {
+  const { a, s } = await setup();
+  const bytes = new Uint8Array([9, 8, 7]);
+  const r = await a.addRecording(s.id, new Blob([bytes], { type: 'audio/webm' }));
+  assert.equal(r.sha256, await sha256Hex(bytes));
+  assert.deepEqual(new Uint8Array(await (await a.s.getBlob(r.id)).arrayBuffer()), bytes);
+  await assert.rejects(a.addRecording(s.id, new Blob([bytes])), /già nell'archivio/);
+  assert.equal(await a.verifyRecording(r.id), true);
+  await a.s.putBlob(r.id, new Blob([new Uint8Array([0])]));
+  assert.equal(await a.verifyRecording(r.id), false, 'tampering detected');
+});
+
+test('transcript formats parse with times and speakers', () => {
+  const b = parseTranscript(TRANSCRIPT);
+  assert.equal(b.format, 'bracket');
+  assert.equal(b.segments.length, 4);
+  assert.deepEqual([b.segments[1].start, b.segments[1].end, b.segments[1].speaker], [9, 20, 'NAR']);
+  const vtt = parseTranscript(segmentsToVtt(b.segments));
+  assert.equal(vtt.format, 'vtt');
+  assert.equal(vtt.segments[1].text, b.segments[1].text);
+  assert.equal(vtt.segments[1].speaker, 'NAR');
+  const srt = parseTranscript('1\n00:00:01,500 --> 00:00:03,000\nNAR: Ciao\n\n2\n00:00:03,000 --> 00:00:05,000\nCome va', 'a.srt');
+  assert.deepEqual([srt.format, srt.segments[0].start, srt.segments[0].speaker, srt.segments[1].text], ['srt', 1.5, 'NAR', 'Come va']);
+  const plain = parseTranscript('Primo paragrafo.\n\nSecondo paragrafo.');
+  assert.equal(plain.segments.length, 2);
+});
+
+test('segment corrections keep original text and history', async () => {
+  const { a, t } = await withTranscript();
+  await a.editSegment(t.id, 's2', { text: 'Sono nato a Cerreto Guidi nel 1938.' });
+  await a.editSegment(t.id, 's2', { text: 'Sono nato a Cerreto Guidi nel 1938, in una casa di pietra.' });
+  const seg = (await a.s.get('transcripts', t.id)).segments[1];
+  assert.equal(seg.original_text, 'Sono nato a Cerreto nel 1938, in una casa di pietra.');
+  assert.equal(seg.edits.length, 2);
+});
+
+test('AI extraction: provenance required, quotes verified, never a direct statement', async () => {
+  const { a, t, rec } = await withTranscript();
+  const res = await a.importExtraction(t.id, '```json\n' + EXTRACTION + '\n```', { model: 'test-model' });
+  assert.equal(res.imported.length, 2);
+  assert.equal(res.rejected.length, 2);
+  assert.match(res.rejected[0].reason, /provenienza/);
+  const [proc, dec] = res.imported;
+  assert.equal(proc.nature, 'ai_interpretation');
+  assert.equal(proc.review.status, 'unreviewed');
+  assert.equal(proc.recording_id, rec.id);
+  assert.deepEqual([proc.time_start, proc.time_end], [20, 41]);
+  assert.ok(proc.quote, 'literal quote kept');
+  assert.equal(dec.quote, '', 'invented quote removed');
+  assert.equal(dec.unverified_quote, 'Partii per la Svizzera');
+  assert.deepEqual(proc.tags, ['vino']);
+  assert.equal((await a.s.all('questions')).length, 1);
+  await assert.rejects(a.addKnowledge(t.id, { type: 'fact', statement: 'x' }, { nature: 'ai_interpretation' }));
+});
+
+test('review: corrections are versioned, contest needs a note', async () => {
+  const { a, t } = await withTranscript();
+  const [k] = (await a.importExtraction(t.id, EXTRACTION)).imported;
+  await assert.rejects(a.reviewKnowledge(k.id, { status: 'contested' }), /contesta/);
+  await assert.rejects(a.reviewKnowledge(k.id, { status: 'corrected', changes: { nature: 'direct_statement' } }), /non modificabile/);
+  const c = await a.reviewKnowledge(k.id, { status: 'corrected', changes: { title: 'Maturazione dell\'uva' }, note: 'titolo più preciso' });
+  assert.equal(c.title, 'Maturazione dell\'uva');
+  assert.equal(c.versions[0].before.title, 'Quando l\'uva è pronta');
+  assert.equal(c.nature, 'ai_interpretation', 'origin stays traceable after review');
+});
+
+test('visibility needs consent and review; withdrawal downgrades', async () => {
+  const { a, p, t } = await withTranscript();
+  const [k] = (await a.importExtraction(t.id, EXTRACTION)).imported;
+  await assert.rejects(a.setVisibility(k.id, 'family'), /rivisto/);
+  await a.reviewKnowledge(k.id, { status: 'confirmed' });
+  await assert.rejects(a.setVisibility(k.id, 'public'), ConsentError);
+  await a.setVisibility(k.id, 'family');
+  await a.setConsent(p.id, { ...ALL, share_family: false });
+  assert.equal((await a.s.get('knowledge', k.id)).visibility, 'private');
+  assert.ok((await a.s.all('audit')).some((x) => x.action === 'visibility.downgraded'));
+});
+
+test('search: accents, filters, segments, attribution', async () => {
+  const { a, t } = await withTranscript();
+  await a.importExtraction(t.id, EXTRACTION);
+  const r1 = await a.search('UVA pronta');
+  assert.ok(r1.some((r) => r.kind === 'knowledge' && r.person.name === 'Giuseppe Rossi'));
+  assert.ok(r1.some((r) => r.kind === 'segment' && r.item.id === 's3'));
+  assert.equal((await a.search('', { place: 'stoccarda' })).length, 1);
+  assert.equal((await a.search('', { type: 'procedure' })).length, 1);
+  assert.equal((await a.search('casa pietra', { only: 'transcript' }))[0].item.id, 's2');
+  assert.equal((await a.search('germània')).length >= 1, true);
+});
+
+test('export/import roundtrip preserves audio bytes and detects tampering', async () => {
+  const { a, t } = await withTranscript();
+  await a.importExtraction(t.id, EXTRACTION);
+  const zip = await a.exportArchive();
+  const entries = await readZip(zip);
+  assert.ok(entries.has('audio/2026-12-15_rossi-giuseppe_s01_p01.m4a'));
+  assert.ok([...entries.keys()].some((n) => n.startsWith('trascrizioni/')));
+  assert.match(new TextDecoder().decode(entries.get('conoscenza/giuseppe-rossi.md')), /Interpretazione AI|ai_interpretation/);
+  const b = new Archive(new MemoryStore(), { actor: 'altro' });
+  const rep = await b.importArchive(zip);
+  assert.equal(rep.added.knowledge, 2);
+  assert.equal(rep.added.recordings, 1);
+  const r = (await b.s.all('recordings'))[0];
+  assert.equal(await b.verifyRecording(r.id), true);
+  const rep2 = await b.importArchive(zip);
+  assert.equal(rep2.added.knowledge, 0, 'idempotent merge');
+  // tamper with archive.json
+  const files = [...entries].map(([name, data]) => ({ name, data: name === 'archive.json' ? new TextEncoder().encode(new TextDecoder().decode(data).replace('Emigrazione', 'Falso')) : data }));
+  await assert.rejects(new Archive(new MemoryStore()).importArchive(await createZip(files)), IntegrityError);
+});
+
+test('sharing export contains only consented, reviewed, shared items', async () => {
+  const { a, t } = await withTranscript();
+  const [k1, k2] = (await a.importExtraction(t.id, EXTRACTION)).imported;
+  await a.reviewKnowledge(k1.id, { status: 'confirmed' });
+  await a.setVisibility(k1.id, 'family');
+  const data = JSON.parse(new TextDecoder().decode((await readZip(await a.exportArchive({ audience: 'family' }))).get('archive.json')));
+  assert.deepEqual(data.knowledge.map((k) => k.id), [k1.id]);
+  assert.equal(data.recordings.length, 0, 'session not shared: no audio');
+  assert.equal(data.audit.length, 0);
+  const pub = JSON.parse(new TextDecoder().decode((await readZip(await a.exportArchive({ audience: 'public' }))).get('archive.json')));
+  assert.equal(pub.persons.length, 0, 'no public consent: nothing');
+  assert.ok(!data.knowledge.some((k) => k.id === k2.id));
+});
+
+test('delete person removes all data, audit keeps counts only', async () => {
+  const { a, p, t } = await withTranscript();
+  await a.importExtraction(t.id, EXTRACTION);
+  await assert.rejects(a.deletePerson(p.id, { confirmName: 'x' }));
+  const counts = await a.deletePerson(p.id, { confirmName: 'Giuseppe Rossi' });
+  assert.equal(counts.knowledge, 2);
+  for (const tb of ['persons', 'sessions', 'recordings', 'transcripts', 'knowledge']) assert.equal((await a.s.all(tb)).length, 0);
+  assert.equal(a.s.blobs.size, 0);
+  const log = (await a.s.all('audit')).find((x) => x.action === 'person.deleted');
+  assert.ok(!JSON.stringify(log).includes('Cerreto'));
+});
+
+test('zip and encryption roundtrip', async () => {
+  const z = await createZip([{ name: 'à.txt', data: 'ciao' }, { name: 'b.bin', data: new Uint8Array([0, 255]) }]);
+  const e = await readZip(z);
+  assert.equal(new TextDecoder().decode(e.get('à.txt')), 'ciao');
+  const bytes = new Uint8Array(await z.arrayBuffer());
+  const enc = await encryptBytes(bytes, 'passphrase-lunga');
+  assert.deepEqual(await decryptBytes(enc, 'passphrase-lunga'), bytes);
+  await assert.rejects(decryptBytes(enc, 'sbagliata!!'), /passphrase/);
+});
+
+test('personalized plan: events by birth year, flags, avoided areas', () => {
+  const plan = buildPlan({ birth_year: 1938, birthplace: 'Cerreto', professions: 'contadino, muratore', skills: ['fare il vino'], emigrated: true, avoid_areas: ['hardship'] });
+  const qs = plan.sessions.flatMap((s) => s.areas.flatMap((a) => a.questions));
+  assert.ok(qs.some((q) => q.text.includes('muratore')));
+  assert.ok(qs.some((q) => q.text.includes('fare il vino')));
+  assert.ok(qs.some((q) => q.text.includes('Seconda guerra mondiale')));
+  assert.ok(qs.some((q) => q.id === 'places.05'), 'emigration questions');
+  assert.ok(!qs.some((q) => q.id === 'love.06'), 'no children flag');
+  assert.ok(!plan.sessions.some((s) => s.areas.some((a) => a.id === 'hardship')));
+  assert.equal(new Set(qs.map((q) => q.id)).size, qs.length, 'no duplicates');
+  assert.ok(!qs.some((q) => /\{\w+\}/.test(q.text)), 'all placeholders filled');
+  assert.ok(!eventsLived({ birth_year: 1990 }).some((e) => e.id === 'ww2'));
+});
+
+test('follow-ups react to people, places, procedures, vagueness', () => {
+  const f = suggestFollowUps('Mio zio Peppino lavorava a Torino. Prima si metteva il mosto nella botte, poi si aspettava.');
+  const text = f.map((x) => x.text).join(' | ');
+  assert.match(text, /passo per passo/);
+  assert.match(text, /zio|Peppino/);
+  assert.match(text, /Torino/);
+  assert.match(suggestFollowUps('A quei tempi era diverso.').map((x) => x.text).join(), /esempio/);
+});
+
+test('prompt and answer parsing', () => {
+  const p = buildExtractionPrompt({ person: { name: 'G', birth_year: 1938 }, segments: parseTranscript(TRANSCRIPT).segments });
+  assert.match(p, /\[s2 00:00:09\] NAR: Sono nato/);
+  assert.deepEqual(parseJsonAnswer('Ecco: {"items":[]} fine'), { items: [] });
+  assert.equal(recordingFileName({ date: '2026-01-02', personName: 'Maria Teresa Bianchi', sessionNumber: 3, part: 2, ext: 'wav' }), '2026-01-02_bianchi-maria-teresa_s03_p02.wav');
+});

@@ -1,0 +1,18 @@
+Copyright (c) 2026 Riccardo Frigerio. Tutti i diritti riservati. All rights reserved.
+
+Progetto: knowledge-preservation (Human Knowledge Preservation)
+https://github.com/allin1indicator-dotcom/knowledge-preservation
+
+L'opera comprende, a titolo non esaustivo: il codice sorgente dell'applicazione (cartella app/),
+il kit per interviste (cartella kit/, inclusi protocollo, banca domande, sequenze, moduli, schede e prompt),
+la documentazione (cartella docs/), gli script e i test, nonché la struttura dei dati e il modello di prodotto descritti.
+
+La pubblicazione del repository consente la sola consultazione. Sono vietati, senza il preventivo consenso
+scritto del titolare, la riproduzione, la modifica, la distribuzione, la comunicazione al pubblico,
+l'uso commerciale e la creazione di opere derivate, in tutto o in parte (L. 22 aprile 1941, n. 633).
+
+The repository is published for viewing only. No license is granted to copy, modify, distribute,
+use commercially or create derivative works, in whole or in part, without the prior written consent
+of the copyright holder.
+
+Per autorizzazioni: aprire una issue nel repository indicando l'uso richiesto.
