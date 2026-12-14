@@ -1,6 +1,6 @@
 # 0002: Strategia di prodotto: private-first, patrimonio condiviso volontario, freemium
 
-**Stato:** direzione adottata dal proprietario (2026-12-14); gli emendamenti E1–E5 sono proposte da confermare.
+**Stato:** adottata, emendamenti E1–E5 inclusi (confermati dal proprietario il 2026-12-14). E1 implementato (salvataggio dell'esportazione nel cloud dell'utente dal foglio di condivisione).
 
 ## Decisione
 1. **Archivio personale** gratuito, privato per impostazione predefinita, esportabile.
@@ -13,7 +13,7 @@
 ## Coerenza con l'MVP
 Già presenti: privato di default, consensi separati per famiglia/organizzazione/pubblico, visibilità distinta per sessione (audio e trascrizioni) e per elemento di conoscenza, condivisione solo dopo revisione umana, provenienza, esportazione portabile, natura «interpretazione AI» permanente.
 
-## Emendamenti proposti
+## Emendamenti (confermati)
 | ID | Proposta | Perché |
 |---|---|---|
 | E1 | Backup gratuito verso il cloud **dell'utente** (iCloud/Drive via esportazione) incluso nel livello gratuito | Un archivio solo locale si perde con il dispositivo: «conservazione gratuita» senza backup non è conservazione |

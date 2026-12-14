@@ -589,6 +589,7 @@ async function archiveView() {
     ${check('audio', 'Includi gli audio originali', true)}
     ${field('pass', 'Passphrase per cifrare (facoltativa, almeno 8 caratteri: senza di essa il file non si apre, non c\'è recupero)', '', 'password', 'autocomplete="new-password"')}
     <p><button class="primary">Esporta</button></p>
+    <div id="shareBox" hidden><p class="small">Salva una copia anche nel tuo cloud (iCloud Drive, Google Drive, File): <button type="button" data-act="shareExport">Salva nel cloud…</button></p></div>
   </form>
 
   <form class="card" data-form="import">
@@ -613,6 +614,11 @@ async function archiveView() {
   </form>`;
 }
 ACT.persist = async () => { toast((await IDBStore.persist()) ? 'Protezione attiva' : 'Il browser non l\'ha concessa'); await rerender(); };
+let lastExport = null;
+// E1 (decision 0002): free backup to the user's own cloud through the system share sheet.
+ACT.shareExport = async () => {
+  try { await navigator.share({ files: [lastExport], title: lastExport.name }); toast('Copia inviata'); } catch (e) { if (e.name !== 'AbortError') throw e; }
+};
 FORM.export = async (f, d) => {
   toast('Preparazione archivio…', 30000);
   let blob = await A.exportArchive({ audience: d.audience, includeAudio: !!d.audio });
@@ -620,6 +626,8 @@ FORM.export = async (f, d) => {
   let name = `archivio_${d.audience}_${date}.zip`;
   if (d.pass) { blob = new Blob([await encryptBytes(new Uint8Array(await blob.arrayBuffer()), d.pass)], { type: 'application/octet-stream' }); name = name.replace(/\.zip$/, '.kpa'); }
   download(blob, name);
+  lastExport = new File([blob], name, { type: blob.type });
+  if (navigator.canShare?.({ files: [lastExport] })) document.getElementById('shareBox').hidden = false;
   if (d.audience === 'private') localStorage.setItem('kp.lastExport', String(Date.now()));
   toast(`Esportato ${name} (${kb(blob.size)}). Salvalo in due posti.`, 8000);
 };
