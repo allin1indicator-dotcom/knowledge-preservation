@@ -8,8 +8,11 @@
     "kit": "node scripts/generate-kit.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "node tests/e2e/run.mjs",
-    "build": "node scripts/build-single.mjs",
-    "serve": "node scripts/serve.mjs"
+    "serve": "node scripts/serve.mjs",
+    "kit:pdf": "node scripts/kit-pdf.mjs"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "marked": "^15.0.12"
+  }
 }
