@@ -16,9 +16,7 @@ Due parti indipendenti:
 ### Su iPad / iPhone
 L'app è statica (HTML/JS, nessun server, nessun dato nel repository): va pubblicata una volta su un indirizzo web, poi si usa in Safari → Condividi → **Aggiungi alla schermata Home**. Funziona anche offline dopo la prima apertura.
 
-Pubblicazione (una delle due):
-1. **GitHub Pages** (workflow già presente, `.github/workflows/pages.yml`): repository → Settings → Pages → Source: «GitHub Actions», poi merge su `main`. Su repository **privati** Pages richiede un piano GitHub a pagamento; in alternativa si può rendere pubblico il repository (contiene solo codice e kit, nessun dato personale).
-2. Qualsiasi hosting statico (Netlify, Cloudflare Pages…): pubblicare la cartella `app/`.
+Pubblicazione attiva: GitHub Pages dal branch `main`, cartella radice → **https://allin1indicator-dotcom.github.io/knowledge-preservation/app/** (il repository contiene solo codice e kit, nessun dato personale). In alternativa qualsiasi hosting statico della cartella `app/`.
 
 I dati restano **nel browser del dispositivo** (IndexedDB). Usare sempre lo stesso browser e indirizzo, ed **esportare l'archivio dopo ogni sessione** (Archivio → Esporta) salvandolo in due posti.
 
