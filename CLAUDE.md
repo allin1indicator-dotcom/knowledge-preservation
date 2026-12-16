@@ -11,4 +11,5 @@
 - **Direttive:** assunzioni esplicite; dati veri, mai inventati; minimo codice che risolve; modifiche chirurgiche (ogni riga risale alla richiesta); bug = prima un test che lo riproduce; ogni compito a più passi ha un piano `passo → verifica`.
 - **Modifiche grandi** (più di 2 file o circa 30 righe riscritte): piano in 3-5 punti e ok prima.
 - **Profilo di Rich:** risposte brevi in italiano, solo ciò che cambia; solo iPad (niente terminale: output apribili su iPad); reversibile = esegui subito, irreversibile o costoso = piano e ok.
+- **Grafica:** i riferimenti visivi si fanno con ChatGPT (immagini) e si passano qui come specifica; qui si implementano e si verificano con uno screenshot iPad (1194×834).
 - **Chiusura di ogni blocco:** `npm test` verde, voce in `CHANGELOG.md` (in alto, una riga), «Prossimo passo» aggiornato in `docs/stato-e-limiti.md`, commit e push. Niente lavoro non salvato.

@@ -37,6 +37,7 @@
 4. **Fase 4–5:** servizi premium, B2B, grafo delle conoscenze tra testimonianze, ricerca semantica e risposte con citazione obbligatoria.
 
 ## Prossimo passo
+00. Fase 4: riassunto biografico automatico dalle frasi confermate; formato da definire con riferimenti biografici (chat a parte).
 0. Provare su iPad «Libro» (scheda della persona): lettura, «Ascolta», «Salva il libro (HTML)», «Stampa / PDF».
 1. Prova su iPad (checklist in `docs/decisioni/0003-registrazione-per-domanda-e-cloud.md`): «Rispondi», «Salva nel cloud», importazione da Memo Vocali. Se un import fallisce, il messaggio in rosso sotto il campo dice perché: annotarlo.
 2. Prima intervista vera.
