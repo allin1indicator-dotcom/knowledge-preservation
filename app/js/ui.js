@@ -295,6 +295,7 @@ ACT.newSession = async (el) => {
 // ---------- session ----------
 let recorder = null; // { rec: Recorder, sessionId, questionId|null }
 let pendingShare = null;
+let dockOpen = false;
 const qText = (id, ...lists) => lists.flat().find((q) => q.id === id)?.text || id;
 // A re-render (e.g. «Fatta») replaces the DOM: put the recording controls back in their live state.
 function restoreRecUI() {
@@ -349,11 +350,7 @@ async function session(id) {
     <h3>Domande della sessione</h3>
     ${planned.map((q) => qRow(q, 'plan')).join('') || '<p class="muted">Piano esaurito: usa le domande aggiuntive.</p>'}
     ${extra.length ? `<h3>Domande aggiuntive</h3>${extra.map((q) => qRow(q, 'extra')).join('')}` : ''}
-    <h3>Chiusura (sempre)</h3>${closing.map((q) => qRow(q, 'plan')).join('')}
-    <h3>Appunti sulla risposta</h3>
-    <textarea id="livenotes" placeholder="Scrivi qualche parola di ciò che sta raccontando: nomi, luoghi, «si faceva così»…">${esc(s.live_notes || '')}</textarea>
-    <p class="row"><button data-act="followups" data-id="${esc(id)}">Suggerisci approfondimenti</button><button data-act="saveNotes" data-id="${esc(id)}">Salva appunti</button></p>
-    <div id="fups"></div>
+    <p class="small muted">Chiusura e appunti sono sempre nella barra in basso.</p>
   </div>
   </div><div class="col">
   <h2>2. Registrazione</h2>
@@ -402,7 +399,17 @@ async function session(id) {
       </form></details>
     <p><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza estratta →</a></p>
   </div>
-  </div></div>`;
+  </div></div>
+  <div class="dock${dockOpen ? ' open' : ''}" id="dock">
+    <button class="dockbar" data-act="dockToggle" aria-expanded="${dockOpen}"><span><b>Chiusura (sempre)</b> · ${closing.filter((q) => asked[q.id]).length}/${closing.length} fatte · Appunti</span><span id="dockArrow">${dockOpen ? '▼' : '▲'}</span></button>
+    <div class="dockbody">
+      <div class="col2"><div><h3>Chiusura: a fine sessione, una volta</h3>${closing.map((q) => qRow(q, 'plan')).join('')}</div>
+      <div><h3>Appunti sulla risposta</h3>
+        <textarea id="livenotes" placeholder="Scrivi qualche parola di ciò che sta raccontando: nomi, luoghi, «si faceva così»…">${esc(s.live_notes || '')}</textarea>
+        <p class="row"><button data-act="followups" data-id="${esc(id)}">Suggerisci approfondimenti</button><button class="primary" data-act="saveNotes" data-id="${esc(id)}">Salva appunti</button></p>
+        <div id="fups"></div></div></div>
+    </div>
+  </div>`;
 }
 
 function transcriptBlock(t, recs) {
@@ -473,6 +480,12 @@ ACT.shareRec = async (el) => {
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], title: r.filename }); pendingShare = null; toast('Copia salvata'); await rerender(); } catch (e) { if (e.name !== 'AbortError') throw e; }
   } else { download(blob, r.filename); toast('Condivisione non disponibile: file scaricato'); }
+};
+ACT.dockToggle = (el) => {
+  dockOpen = !dockOpen;
+  document.getElementById('dock')?.classList.toggle('open', dockOpen);
+  el.setAttribute('aria-expanded', String(dockOpen));
+  document.getElementById('dockArrow').textContent = dockOpen ? '▼' : '▲';
 };
 ACT.hideShare = async () => { pendingShare = null; await rerender(); };
 ACT.recPause = async (el) => {
