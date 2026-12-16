@@ -27,6 +27,10 @@ const toast = () => page.locator('#toast').textContent();
 
 try {
   await page.goto(BASE);
+  step('service worker makes the app cross-origin isolated (needed by the local speech engine)');
+  await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 15000 });
+  await page.reload();
+  assert.equal(await page.evaluate(() => self.crossOriginIsolated), true);
   step('create person');
   await page.fill('#f-name', 'Giuseppe Rossi');
   await page.fill('#f-birth_year', '1938');

@@ -20,7 +20,7 @@
 ## Servizi esterni (solo se attivati)
 - **Anthropic** (estrazione/domande): invia la trascrizione o il profilo. Chiave salvata solo nel browser (`localStorage`). Via copia/incolla il testo passa dall'app Claude dell'utente, con le sue impostazioni.
 - **OpenAI** (trascrizione): invia l'audio (max 25 MB).
-- **Trascrizione locale (Whisper)**: l'audio resta sul dispositivo; si scaricano solo libreria (jsDelivr) e modello (Hugging Face) al primo uso.
+- **Trascrizione locale (whisper.cpp)**: l'audio resta sul dispositivo; la libreria è nel repository; si scarica solo il modello (Hugging Face) al primo uso.
 - **jsDelivr**: scarica la libreria Anthropic solo al primo uso dell'estrazione via API.
 Verificare le condizioni d'uso e conservazione dei fornitori prima dell'uso; serve il consenso «strumenti AI».
 

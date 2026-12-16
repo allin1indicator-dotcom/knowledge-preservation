@@ -9,7 +9,7 @@ Prezzi indicativi, da verificare prima dell'uso: cambiano spesso.
 |---|---|---|---|---|
 | **Manuale** (ascolta e scrivi) | Gratis, ~4–6 ore per ora di audio | Massima | Sì | La migliore per il dialetto |
 | **Trascrizione di Apple** (Memo Vocali / Note, iPadOS 18+) | Gratis | Elaborata sul dispositivo o da Apple | Sì, se la lingua è supportata sul tuo dispositivo: **verifica** prima | Buona sull'italiano standard, debole sul dialetto |
-| **Whisper nell'app** («Trascrivi tutto», sperimentale) | Gratis | Massima: l'audio non esce dall'iPad (si scarica solo il modello la prima volta) | Sì | Da verificare su italiano e dialetto; rileggere sempre |
+| **Whisper nell'app** («Trascrivi tutto», sperimentale) | Gratis, nessuna chiave | Massima: l'audio non esce dall'iPad (si scarica solo il modello la prima volta) | Sì | Da verificare su italiano e dialetto; rileggere sempre |
 | **OpenAI dall'app** (chiave personale, modelli `gpt-4o-mini-transcribe` / `whisper-1`) | ~0,003–0,006 $/minuto (1 ora ≈ 0,20–0,40 $) | L'audio va a OpenAI; via API non è usato per l'addestramento per impostazione predefinita, conservato fino a 30 giorni per controlli di abuso | Sì (nell'app) | Buona; dialetto variabile |
 | **Whisper in locale** (whisper.cpp su un computer) | Gratis | Massima: nulla esce dal computer | No (serve un computer di un familiare) | Buona |
 
