@@ -367,7 +367,9 @@ async function session(id) {
     <div id="importres" class="small" role="status"></div>
     ${(await Promise.all(recs.map(async (r) => `<div class="q"><b>${esc(r.filename)}</b> <span class="muted small">${kb(r.size)}${r.duration ? ` • ${fmtTime(r.duration)}` : ''} • ${r.source === 'recorded' ? 'registrato nell\'app' : `importato da «${esc(r.original_name)}»`}${r.question_id ? ` · risposta a «${esc(qText(r.question_id, planned, extra, closing))}»` : ''} <span class="badge">SHA-256 ${esc(r.sha256.slice(0, 12))}…</span></span>
       ${r.audio_missing ? '<p class="muted">Audio non presente in questo archivio.</p>' : `<audio controls preload="none" src="${await blobUrl(r.id)}" style="width:100%"></audio>`}
-      <p class="row"><button data-act="verify" data-id="${esc(r.id)}">Verifica integrità</button><button data-act="shareRec" data-id="${esc(r.id)}">Salva nel cloud</button><button data-act="dlRec" data-id="${esc(r.id)}">Scarica originale</button>${settings.openaiKey && consent.transcribe && consent.ai_processing ? `<button data-act="transcribeApi" data-id="${esc(r.id)}">Trascrivi con OpenAI</button>` : ''}</p></div>`))).join('')}
+      <p class="row"><button data-act="verify" data-id="${esc(r.id)}">Verifica integrità</button><button data-act="shareRec" data-id="${esc(r.id)}">Salva nel cloud</button><button data-act="dlRec" data-id="${esc(r.id)}">Scarica originale</button>${settings.openaiKey && consent.transcribe && consent.ai_processing ? `<button data-act="transcribeApi" data-id="${esc(r.id)}">Trascrivi con OpenAI</button>` : ''}</p>
+      <label class="check small"><input type="checkbox" data-change="aiExclude" data-id="${esc(r.id)}"${r.ai_excluded ? ' checked' : ''}> Prova: non includere nel testo per l'AI</label>
+      <p class="row"><button class="danger mini" data-act="delRecStart" data-id="${esc(r.id)}">Elimina registrazione…</button></p><div class="delbox"></div></div>`))).join('')}
   </div>
 
   <h2>3. Trascrizione</h2>
@@ -382,7 +384,8 @@ async function session(id) {
     <p class="small${asrError ? ' b-bad' : ''}" id="asrstat" role="status">${asrError || (todo.length ? '' : 'Tutte le registrazioni hanno già una trascrizione.')}</p></div>`;
   })()}
   <div class="card">
-    ${trs.length ? `<p class="row"><button data-act="cleanPrompt" data-id="${esc(id)}">Copia tutto per l'AI (testo unico da correggere)</button></p><div id="cleanbox" hidden></div>` : ''}
+    ${trs.length ? `<p class="row"><button data-act="cleanPrompt" data-id="${esc(id)}">Copia tutto per l'AI (testo unico da correggere)</button></p>
+      <p class="small muted">Poi apri <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>, <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a> o Claude, incolla, copia il blocco che ti restituisce e torna qui: «Incolla testo corretto». Le registrazioni segnate come prova restano fuori.</p><div id="cleanbox" hidden></div>` : ''}
     ${trs.map((t) => transcriptBlock(t, recs)).join('')}
     ${cleanupBlock(s, consent)}
     <form data-form="addTranscript" data-id="${esc(id)}">
@@ -470,6 +473,23 @@ ACT.delTrStart = (el) => {
   const chk = box.querySelector('.dt-chk'); const txt = box.querySelector('.dt-txt'); const go = box.querySelector('.dt-go');
   const sync = () => { go.disabled = !(chk.checked && txt.value.trim() === 'ELIMINA'); };
   chk.addEventListener('change', sync); txt.addEventListener('input', sync);
+};
+ACT.aiExclude = async (el) => { await A.setAiExcluded(el.dataset.id, el.checked); toast(el.checked ? 'Esclusa dal testo per l\'AI' : 'Inclusa nel testo per l\'AI'); };
+ACT.delRecStart = (el) => {
+  const box = el.closest('.q').querySelector('.delbox');
+  box.innerHTML = `<div class="card warnbox"><p><b>Stai per eliminare l'audio originale e le sue trascrizioni.</b> Non si può annullare. Se era l'unica risposta a una domanda, la domanda torna da fare. Se ci sono elementi di conoscenza collegati, l'eliminazione viene rifiutata.</p>
+    <label class="check"><input type="checkbox" class="dt-chk"> Ho capito: l'audio sparisce per sempre</label>
+    <label>Per confermare scrivi ELIMINA</label><input class="dt-txt" autocomplete="off" autocapitalize="characters">
+    <p class="row"><button class="danger dt-go" data-act="delRecConfirm" data-id="${esc(el.dataset.id)}" disabled>Elimina definitivamente</button><button data-act="delTrCancel">Annulla</button></p></div>`;
+  const chk = box.querySelector('.dt-chk'); const txt = box.querySelector('.dt-txt'); const go = box.querySelector('.dt-go');
+  const sync = () => { go.disabled = !(chk.checked && txt.value.trim() === 'ELIMINA'); };
+  chk.addEventListener('change', sync); txt.addEventListener('input', sync);
+};
+ACT.delRecConfirm = async (el) => {
+  const box = el.closest('.delbox');
+  if (!box.querySelector('.dt-chk').checked || box.querySelector('.dt-txt').value.trim() !== 'ELIMINA') return toast('Conferma non completa');
+  await A.deleteRecording(el.dataset.id, 'eliminata dall\'utente');
+  toast('Registrazione eliminata'); await rerender();
 };
 ACT.delTrCancel = (el) => { el.closest('.delbox').innerHTML = ''; };
 ACT.delTrConfirm = async (el) => {
@@ -676,7 +696,11 @@ ACT.cleanPrompt = async (el) => {
   const p = await A.mustGet('persons', s.person_id);
   await A.requireConsent(p.id, 'ai_processing');
   const snap = await A.snapshot();
-  const trs = snap.transcripts.filter((t) => t.session_id === s.id);
+  const recs = snap.recordings.filter((r) => r.session_id === s.id);
+  const trs = snap.transcripts.filter((t) => t.session_id === s.id).map((t) => ({ t, rec: recs.find((r) => r.id === t.recording_id) }))
+    .filter(({ rec }) => !rec?.ai_excluded).sort((x, y) => (x.rec?.part || 0) - (y.rec?.part || 0))
+    .map(({ t, rec }, i) => ({ label: rec ? `R${rec.part}` : `T${i + 1}`, segments: t.segments }));
+  if (!trs.length) throw new Error('Nessuna trascrizione da includere (tutte escluse come prove?)');
   // iOS refuses clipboard writes after awaits (the tap is no longer "fresh"): show the text and copy with a second, synchronous tap.
   const box = document.getElementById('cleanbox'); box.hidden = false;
   box.innerHTML = '<p class="small">Testo pronto. Tocca «Copia»; se non basta, tieni premuto nel riquadro → Seleziona tutto → Copia.</p><textarea id="cleantext" readonly style="min-height:160px"></textarea><p><button class="primary" data-act="cleanCopy">Copia</button></p>';

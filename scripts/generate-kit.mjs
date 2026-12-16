@@ -3,7 +3,7 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 import { AREAS, FOLLOW_UPS } from '../app/js/data/question-bank.js';
 import { SESSION_SEQUENCE } from '../app/js/interview.js';
-import { EXTRACTION_RULES, QUESTION_RULES } from '../app/js/prompts.js';
+import { EXTRACTION_RULES, QUESTION_RULES, CLEANUP_RULES } from '../app/js/prompts.js';
 
 const root = new URL('../kit/', import.meta.url);
 const count = AREAS.reduce((n, a) => n + a.questions.length, 0);
@@ -25,3 +25,4 @@ const head = (t) => `# ${t}\n\n> Generato da \`app/js/prompts.js\`. L'app compil
 await writeFile(new URL('prompt/estrarre-conoscenza.md', root), `${head('Prompt: estrarre conoscenza da una trascrizione')}Copia il blocco, poi incolla sotto la trascrizione con un id per segmento (\`[s1 00:00:05] NAR: …\`).\n\n\`\`\`text\n${EXTRACTION_RULES}\n\nCONTESTO\nNarratore: <nome>, nato nel <anno> a <luogo>.\n\nTRASCRIZIONE (id segmento, tempo, parlante, testo)\n<incolla qui>\n\`\`\`\n\nLa risposta (JSON) si incolla nell'app: «Importa risposta». Gli elementi entrano come interpretazione AI da rivedere.\n`);
 await writeFile(new URL('prompt/preparare-domande.md', root), `${head('Prompt: preparare domande personalizzate')}\`\`\`text\n${QUESTION_RULES}\n\nPROFILO\n<incolla la scheda persona>\n\nGIÀ RACCOLTO\n<argomenti già trattati>\n\nDA RIPRENDERE\n<punti aperti>\n\nFOCUS DELLA PROSSIMA SESSIONE\n<es. il lavoro di falegname>\nGenera 15-25 domande.\n\`\`\`\n`);
 console.log(`kit generated: ${count} questions`);
+await writeFile(new URL('prompt/correggere-testo.md', root), `${head('Prompt: correggere la trascrizione automatica')}Funziona con ChatGPT, Gemini o Claude. Copia il blocco, poi incolla sotto la bozza (un id per segmento: \`[R1-s1 00:00:05] NAR: …\`). Copia la risposta (un solo blocco di codice) e incollala nell'app in «Incolla testo corretto».\n\n\`\`\`text\n${CLEANUP_RULES}\n\nCONTESTO\nNarratore: <nome>, nato nel <anno> a <luogo>.\n\nNOMI NOTI (grafia corretta)\n<nomi, luoghi, animali>\n\nBOZZA (id segmento, tempo, parlante, testo)\n<incolla qui>\n\`\`\`\n`);

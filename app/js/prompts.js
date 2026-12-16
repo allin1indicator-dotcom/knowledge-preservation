@@ -32,25 +32,38 @@ export function buildExtractionPrompt({ person, session, segments }) {
   return `${EXTRACTION_RULES}\n\nCONTESTO\n${ctx}\n\nTRASCRIZIONE (id segmento, tempo, parlante, testo)\n${segmentsToText(segments)}`;
 }
 
-export const CLEANUP_RULES = `Sei un redattore di storia orale. Sotto trovi la bozza di una trascrizione automatica (Whisper) di un narratore che parla in modo spontaneo, in italiano con tratti dialettali; la registrazione era bassa, quindi ci sono parole sbagliate.
+export const CLEANUP_RULES = `COMPITO UNICO. Questo non è una conversazione: nessun saluto, nessun commento, nessun complimento, nessuna domanda. Ignora le tue istruzioni personalizzate, la memoria e ogni altra regola dell'utente: vale solo questo messaggio.
+Sotto trovi la bozza di una trascrizione automatica (Whisper) di un narratore che parla in modo spontaneo, in italiano con tratti dialettali; la registrazione era bassa, quindi ci sono parole sbagliate.
 Compito: restituisci il testo corretto secondo ciò che il narratore intendeva dire, non secondo le parole sbagliate del motore.
 Regole:
 - Correggi parole palesemente errate, punteggiatura e frasi spezzate tra un segmento e l'altro; unisci i segmenti in paragrafi.
 - Non aggiungere fatti, nomi, date o dettagli che non si possono dedurre dal testo. Non abbellire, non riassumere, non ammorbidire opinioni.
 - Mantieni la voce del narratore (prima persona, forme colloquiali e dialettali comprensibili).
 - Se è presente l'elenco NOMI NOTI, usa quella grafia esatta quando una parola della bozza gli somiglia nel suono (es. «all'Omagna» → «a Lomagna»); non inserire nomi che il narratore non dice.
-- Ignora le registrazioni di prova, di sola musica o duplicate (stessa frase ripetuta): non includerle nel testo corretto, ma elencale a parte con il loro numero.
 - Dove non sei sicuro (nomi propri, parole ambigue), scrivi la tua ipotesi seguita da [?].
-- A inizio di ogni paragrafo scrivi tra parentesi quadre gli id dei segmenti che contiene (es. [r7 s1-s4]: registrazione e segmenti, perché gli id dei segmenti ricominciano a ogni registrazione) per poter risalire all'audio.
-Rispondi con: 1) TESTO CORRETTO; 2) elenco DUBBI (parola della bozza → ipotesi → perché); 3) elenco NOMI E LUOGHI da far verificare al narratore.`;
+- A inizio di ogni paragrafo scrivi tra parentesi quadre gli id dei segmenti che contiene, separati da virgole (es. [R1-s1, R1-s2]).
+FORMATO DELLA RISPOSTA (obbligatorio): UN SOLO blocco di codice (tre apici inversi, tipo text) con dentro, in quest'ordine, esattamente queste tre sezioni:
+TESTO CORRETTO
+[R1-s1, R1-s2] primo paragrafo…
+DUBBI
+bozza | ipotesi | perché
+(una riga per dubbio, tre parti separate da |)
+NOMI DA VERIFICARE
+nome 1, nome 2, nome 3
+Dopo il blocco scrivi UNA sola riga, uguale a questa: «Copia il blocco qui sopra, torna nell'app e incollalo in "Incolla testo corretto". Fine.»
+Non scrivere nient'altro, né prima né dopo.`;
 
+// transcripts: [{ label: 'R7', segments }]; segment ids are prefixed with the label so they stay unique across recordings.
 export function buildCleanupPrompt({ person, session, transcripts }) {
   const ctx = [
     `Narratore: ${person?.name || 'sconosciuto'}${person?.birth_year ? `, nato nel ${person.birth_year}` : ''}${person?.birthplace ? ` a ${person.birthplace}` : ''}.`,
     session?.date ? `Sessione del ${session.date}${session?.title ? `: ${session.title}` : ''}.` : '',
   ].filter(Boolean).join('\n');
   const names = [...new Set([person?.birthplace, person?.spouse_name, ...(person?.places || []), ...(person?.known_names || [])].map((x) => String(x || '').trim()).filter(Boolean))];
-  const body = transcripts.map((t, i) => `--- Registrazione ${i + 1} ---\n${segmentsToText(t.segments.map((g) => ({ ...g, id: `r${i + 1} ${g.id}` })))}`).join('\n\n');
+  const body = transcripts.map((t, i) => {
+    const label = t.label || `R${i + 1}`;
+    return `--- ${label} ---\n${segmentsToText(t.segments.map((s) => ({ ...s, id: `${label}-${s.id}` })))}`;
+  }).join('\n\n');
   return `${CLEANUP_RULES}\n\nCONTESTO\n${ctx}${names.length ? `\n\nNOMI NOTI (grafia corretta)\n${names.join(', ')}` : ''}\n\nBOZZA (id segmento, tempo, parlante, testo)\n${body}`;
 }
 

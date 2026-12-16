@@ -225,12 +225,12 @@ test('follow-ups react to people, places, procedures, vagueness', () => {
 
 test('cleanup prompt merges all transcripts of a session', () => {
   const segs = parseTranscript(TRANSCRIPT).segments;
-  const p = buildCleanupPrompt({ person: { name: 'G' }, transcripts: [{ segments: segs }, { segments: segs }] });
+  const p = buildCleanupPrompt({ person: { name: 'G' }, transcripts: [{ label: 'R1', segments: segs }, { label: 'R2', segments: segs }] });
   const n = buildCleanupPrompt({ person: { name: 'G', birthplace: 'Lomagna', known_names: ['Nara', 'Kira'] }, transcripts: [{ segments: segs }] });
   assert.match(n, /NOMI NOTI[^\n]*\nLomagna, Nara, Kira/);
   assert.doesNotMatch(p, /NOMI NOTI \(/);
-  assert.match(p, /Registrazione 1 ---/); assert.match(p, /Registrazione 2 ---/);
-  assert.match(p, /\[r2 s2 00:00:09\] NAR: Sono nato/); assert.match(p, /\[\?\]/);
+  assert.match(p, /--- R1 ---/); assert.match(p, /--- R2 ---/); assert.match(p, /\[R2-s2 00:00:09\] NAR/); assert.match(p, /COMPITO UNICO/);
+  assert.match(p, /\[\?\]/);
 });
 
 test('prompt and answer parsing', () => {
@@ -336,4 +336,19 @@ test('AI-corrected text: parsed, stored as ai_interpretation version, reviewed w
   await assert.rejects(a.addCleanup(s.id, 'solo chiacchiere'), /Testo corretto/);
   const { a: b, s: s2 } = await setup({ ...ALL, ai_processing: false });
   await assert.rejects(b.addCleanup(s2.id, AI_ANSWER), ConsentError);
+});
+
+test('recordings: part numbers stay unique after a delete; AI exclusion; deleting audio removes its transcripts and reopens the question', async () => {
+  const { a, s } = await setup();
+  const blob = (n) => new Blob([new Uint8Array([n, 2, 3])], { type: 'audio/mp4' });
+  const r1 = await a.addRecording(s.id, blob(1), { question_id: 'q1' });
+  const r2 = await a.addRecording(s.id, blob(2));
+  await a.updateSession(s.id, { asked: { q1: 'asked' } });
+  await a.addTranscript(s.id, { segments: parseTranscript(TRANSCRIPT).segments, recording_id: r1.id });
+  assert.equal((await a.setAiExcluded(r2.id, true)).ai_excluded, true);
+  await a.deleteRecording(r1.id, 'test');
+  assert.equal((await a.s.all('transcripts')).length, 0);
+  assert.equal((await a.mustGet('sessions', s.id)).asked.q1, undefined);
+  const r3 = await a.addRecording(s.id, blob(3));
+  assert.equal(r3.part, 3); // r2 keeps part 2: no collision
 });

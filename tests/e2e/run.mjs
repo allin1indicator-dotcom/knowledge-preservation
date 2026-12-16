@@ -14,7 +14,9 @@ const PORT = 8765; const BASE = `http://localhost:${PORT}/`;
 const server = await serve(PORT);
 const dir = mkdtempSync(join(tmpdir(), 'kp-e2e-'));
 const wav = join(dir, 'Nuova registrazione 3.wav');
+const wav2 = join(dir, 'Prova da eliminare.wav');
 execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', wav]);
+execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=660:duration=1', wav2]);
 
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const ctx = await browser.newContext({ acceptDownloads: true, permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
@@ -130,6 +132,21 @@ try {
   await page.waitForSelector('.badge:text("Confermato")');
   await page.locator('[data-act=clRev][data-k=names][data-i=all]').click();
   await page.waitForFunction(() => !document.querySelector('[data-act=clRev][data-i=all]'));
+
+  step('test recording: excluded from the AI text, then deleted in three steps');
+  await page.setInputFiles('#audiofile', wav2);
+  await page.waitForSelector('text=importato da «Prova da eliminare.wav»');
+  assert.equal(await page.locator('audio').count(), 4);
+  const prova = page.locator('.q').filter({ hasText: 'Prova da eliminare.wav' }).first();
+  await prova.locator('[data-change=aiExclude]').check();
+  await page.waitForSelector('text=Esclusa dal testo per l\'AI');
+  await prova.locator('[data-act=delRecStart]').click();
+  assert.equal(await prova.locator('.dt-go').isDisabled(), true);
+  await prova.locator('.dt-chk').check();
+  await prova.locator('.dt-txt').fill('ELIMINA');
+  await prova.locator('.dt-go').click();
+  await page.waitForSelector('text=Registrazione eliminata');
+  await page.waitForFunction(() => document.querySelectorAll('audio').length === 3);
 
   step('correct a segment');
   await page.locator('details.q summary').first().click();

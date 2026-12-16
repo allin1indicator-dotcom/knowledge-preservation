@@ -109,7 +109,7 @@ export class Archive {
     const sha256 = await sha256Hex(blob);
     const dup = (await this.s.all('recordings')).find((r) => r.sha256 === sha256);
     if (dup) throw new ValidationError(`questo file è già nell'archivio (${dup.filename})`);
-    const n = part || (await this.s.all('recordings')).filter((r) => r.session_id === session_id).length + 1;
+    const n = part || Math.max(0, ...(await this.s.all('recordings')).filter((r) => r.session_id === session_id).map((r) => r.part || 0)) + 1;
     const ext = (original_name.match(/\.([a-z0-9]{2,4})$/i)?.[1] || extFromMime(blob.type)).toLowerCase();
     const r = {
       id: uid('r_'), session_id, person_id: session.person_id, part: n, source, original_name, mime: blob.type || 'application/octet-stream',
@@ -320,10 +320,30 @@ export class Archive {
     await this.log('transcript.deleted', 'transcripts', id, { recording_id: t.recording_id, source: t.source, segments: t.segments.length, reason });
   }
 
+  // Deletes the audio and its transcripts (refused while knowledge items still cite them). If it was the only answer to a
+  // question, that question becomes open again so it can be answered anew.
   async deleteRecording(id, reason = '') {
     const r = await this.mustGet('recordings', id);
+    const trs = (await this.s.all('transcripts')).filter((t) => t.recording_id === id);
+    const linked = (await this.s.all('knowledge')).filter((k) => trs.some((t) => t.id === k.transcript_id));
+    if (linked.length) throw new ValidationError(`ha ${linked.length} elementi di conoscenza collegati: eliminali prima in «Revisione», oppure tieni la registrazione`);
+    for (const t of trs) { await this.s.del('transcripts', t.id); await this.log('transcript.deleted', 'transcripts', t.id, { recording_id: id, source: t.source, segments: t.segments.length, reason: 'audio eliminato' }); }
     await this.s.delBlob(id); await this.s.del('recordings', id);
-    await this.log('recording.deleted', 'recordings', id, { sha256: r.sha256, filename: r.filename, reason });
+    await this.log('recording.deleted', 'recordings', id, { sha256: r.sha256, filename: r.filename, transcripts: trs.length, reason });
+    if (r.question_id && !(await this.s.all('recordings')).some((x) => x.question_id === r.question_id && x.session_id === r.session_id)) {
+      const s = await this.s.get('sessions', r.session_id);
+      if (s?.asked?.[r.question_id] === 'asked') { const asked = { ...s.asked }; delete asked[r.question_id]; await this.s.put('sessions', { ...s, asked }); }
+      const q = await this.s.get('questions', r.question_id);
+      if (q?.status === 'asked') await this.s.put('questions', { ...q, status: 'open', asked_session_id: null });
+    }
+  }
+
+  // Test or off-topic recordings stay in the archive but are left out of the text handed to an external AI.
+  async setAiExcluded(id, excluded) {
+    const r = { ...(await this.mustGet('recordings', id)), ai_excluded: !!excluded };
+    await this.s.put('recordings', r);
+    await this.log('recording.ai_excluded', 'recordings', id, { excluded: !!excluded });
+    return r;
   }
 
   async deletePerson(person_id, { confirmName }) {
