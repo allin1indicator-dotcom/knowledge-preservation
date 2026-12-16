@@ -990,4 +990,18 @@ async function guide() {
 // ---------- start ----------
 if (persistent) IDBStore.persist();
 route();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // A page opened before an update keeps running the old code: tell the person and offer one tap to reload.
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had || document.getElementById('updbar')) return;
+    const b = document.createElement('div'); b.id = 'updbar'; b.setAttribute('role', 'status');
+    b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:50;background:#1E3A2F;color:#fff;padding:12px 16px;text-align:center';
+    b.innerHTML = 'Nuova versione disponibile. <button class="primary">Aggiorna ora</button>';
+    b.querySelector('button').addEventListener('click', () => location.reload());
+    document.body.appendChild(b);
+  });
+  navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+  // Show which version is running (the cache name is the version): lets two people compare what they see.
+  caches?.keys().then((ks) => { const v = ks.find((k) => k.startsWith('kp-')); const el = document.getElementById('ver'); if (v && el) el.textContent = ` · versione ${v.slice(3)}`; }).catch(() => {});
+}

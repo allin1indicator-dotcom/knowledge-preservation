@@ -2,6 +2,7 @@
 > Voci nuove in alto, una riga ciascuna.
 
 - 2026-12-16: campo «Nomi da riconoscere» nel profilo; il blocco per l'AI li elenca (con luogo di nascita, coniuge, luoghi) per correggere «all'Omagna» → «Lomagna». Whisper non accetta un suggerimento iniziale (binding WASM fisso).
+- 2026-12-16: aggiornamenti visibili: banner «Nuova versione disponibile · Aggiorna ora» quando l'app si aggiorna mentre è aperta, e numero di versione in fondo alla pagina (per confrontare cosa vedono due persone).
 - 2026-12-16: Guida riorganizzata: «Come si usa l'app» (9 passi, ognuno con dove si trova e i pulsanti da cercare, con link) in alto, «Come condurre l'intervista» (le 8 regole) sotto; due pulsanti per saltare all'una o all'altra.
 - 2026-12-16: guida rapida: «Il percorso nell'app» riscritto in 9 passi (profilo e nomi, consenso, risposte multiple, prove, trascrizione, correzione con l'AI, dubbi, estrazione, libro e backup).
 - 2026-12-16: prompt di correzione generale e più chiaro (qualità audio, esempio «a Remini» → «a Rimini», codici segmento spiegati con esempio `[R1-s1, R1-s2]`), niente riferimenti all'archivio reale in prompt, kit e test.
