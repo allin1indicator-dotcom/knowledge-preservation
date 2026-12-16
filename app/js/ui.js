@@ -428,8 +428,27 @@ function transcriptBlock(t, recs) {
   return `<details class="q"><summary><b>Trascrizione ${esc(t.id.slice(-6))}</b> <span class="muted small">${esc(t.source)} · ${t.segments.length} segmenti${rec ? ` · ${esc(rec.filename)}` : ''}</span></summary>
   ${t.segments.map((s) => `<div class="seg" id="seg-${esc(t.id)}-${esc(s.id)}"><span class="t">${esc(s.id)} ${s.start != null ? fmtTime(s.start) : ''} ${esc(s.speaker)}</span>${s.edits?.length ? ' <span class="badge">corretto</span>' : ''}<br><span class="txt">${esc(s.text)}</span>
     <span class="row">${rec && s.start != null ? `<button data-act="play" data-rec="${esc(rec.id)}" data-t="${s.start}">▶ Ascolta</button>` : ''}<button data-act="editSeg" data-t="${esc(t.id)}" data-s="${esc(s.id)}">Correggi</button></span></div>`).join('')}
+  <p class="row"><button class="danger" data-act="delTrStart" data-id="${esc(t.id)}">Elimina questa trascrizione…</button></p><div class="delbox"></div>
   </details>`;
 }
+// Deleting a transcript needs three deliberate steps (open the panel, tick the box, type ELIMINA); the audio is never touched.
+ACT.delTrStart = (el) => {
+  const box = el.closest('details').querySelector('.delbox');
+  box.innerHTML = `<div class="card warnbox"><p><b>Stai per eliminare la trascrizione, non l'audio.</b> L'audio originale resta intatto: dopo potrai rifarla con «Trascrivi tutto». Le correzioni fatte al testo andranno perse.</p>
+    <label class="check"><input type="checkbox" class="dt-chk"> Ho capito: elimino solo il testo, non l'audio</label>
+    <label>Per confermare scrivi ELIMINA</label><input class="dt-txt" autocomplete="off" autocapitalize="characters">
+    <p class="row"><button class="danger dt-go" data-act="delTrConfirm" data-id="${esc(el.dataset.id)}" disabled>Elimina definitivamente</button><button data-act="delTrCancel">Annulla</button></p></div>`;
+  const chk = box.querySelector('.dt-chk'); const txt = box.querySelector('.dt-txt'); const go = box.querySelector('.dt-go');
+  const sync = () => { go.disabled = !(chk.checked && txt.value.trim() === 'ELIMINA'); };
+  chk.addEventListener('change', sync); txt.addEventListener('input', sync);
+};
+ACT.delTrCancel = (el) => { el.closest('.delbox').innerHTML = ''; };
+ACT.delTrConfirm = async (el) => {
+  const box = el.closest('.delbox');
+  if (!box.querySelector('.dt-chk').checked || box.querySelector('.dt-txt').value.trim() !== 'ELIMINA') return toast('Conferma non completa');
+  await A.deleteTranscript(el.dataset.id, 'eliminata dall\'utente per rifarla');
+  toast('Trascrizione eliminata: l\'audio è intatto'); await rerender();
+};
 
 FORM.session = async (f, d) => { await A.updateSession(f.dataset.id, d); toast('Sessione salvata'); await rerender(); };
 ACT.essential = async (el) => { await A.updateSession(el.dataset.id, { essential: el.checked }); await rerender(); };

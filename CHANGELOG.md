@@ -1,6 +1,8 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
 
+- 2026-12-16: Whisper: aggiunto il modello tiny (~40 MB) per capire se il blocco dipende dalla memoria.
+- 2026-12-16: elimina trascrizione (3 passaggi: pannello, spunta, scrivere ELIMINA; l'audio non si tocca; bloccata se ci sono elementi di conoscenza collegati; registrata nell'audit).
 - 2026-12-16: Whisper: le registrazioni vuote o sotto mezzo secondo vengono saltate (segnalate) invece di bloccare il modello; le altre proseguono.
 - 2026-12-16: Whisper: worker riavviato tra un file e l'altro e ogni 4 parti (memoria di Safari), diagnosi con file e parte, «Interrompi» nascosto a riposo.
 - 2026-12-16: Whisper: corretto il caricamento della libreria (indirizzo sbagliato, errore «onnxruntime-common»), errori non più cancellati dal ricaricamento della pagina, scelta Processore/GPU (predefinito: base + processore), diagnosi di interruzioni senza errore.

@@ -282,6 +282,15 @@ export class Archive {
     await this.log('knowledge.deleted', 'knowledge', id, { person_id: k.person_id, reason });
   }
 
+  // Deletes only the transcript text (never the audio). Refused while knowledge items still point to it (their provenance would break).
+  async deleteTranscript(id, reason = '') {
+    const t = await this.mustGet('transcripts', id);
+    const linked = (await this.s.all('knowledge')).filter((k) => k.transcript_id === id);
+    if (linked.length) throw new ValidationError(`ha ${linked.length} elementi di conoscenza collegati: eliminali prima in «Revisione», oppure tieni la trascrizione`);
+    await this.s.del('transcripts', id);
+    await this.log('transcript.deleted', 'transcripts', id, { recording_id: t.recording_id, source: t.source, segments: t.segments.length, reason });
+  }
+
   async deleteRecording(id, reason = '') {
     const r = await this.mustGet('recordings', id);
     await this.s.delBlob(id); await this.s.del('recordings', id);
