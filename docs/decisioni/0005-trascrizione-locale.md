@@ -8,5 +8,8 @@ Trascrivere richiedeva: salvare l'audio, usare un'altra app, incollare il testo,
 ## Decisione
 Pulsante «Trascrivi tutto (N)» nella sessione: trascrive in locale (Whisper, transformers.js in un Web Worker) ogni registrazione senza trascrizione e la collega da sola. Nessun costo, l'audio non esce dal dispositivo. Modelli: small (migliore) e base (veloce). GPU (WebGPU) se disponibile, altrimenti processore. Finestre di ~3 minuti tagliate nel punto più silenzioso. Fonte del testo: `local:<modello>`; serve solo il consenso «trascrivere» (non «strumenti AI»). Il motore OpenAI resta facoltativo, con chiave dell'utente.
 
+## Correzione (2026-12-16)
+La prima versione caricava `transformers.web.min.js`, che non è autonomo (importa `onnxruntime-common`) e falliva su iPad; il messaggio d'errore veniva poi cancellato dal ricaricamento della vista. Ora si usa `transformers.min.js` (verificato in Chromium: libreria e worker si caricano), gli errori restano visibili e le interruzioni senza errore (iOS che ricarica la pagina per memoria) vengono segnalate al tentativo successivo. Predefinito: modello base + processore; GPU e small a scelta.
+
 ## Rischi (da misurare)
 Velocità su iPad, qualità su italiano e dialetto (modelli piccoli), download iniziale 80–250 MB, la trascrizione si ferma se lo schermo si spegne. Se la qualità è insufficiente: OpenAI per chi accetta il costo, o revisione manuale più accurata.
