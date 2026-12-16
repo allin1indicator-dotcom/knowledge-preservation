@@ -15,6 +15,7 @@ onmessage = async ({ data }) => {
     if (type === 'load') {
       say('Carico la libreria…', 'libreria');
       tf ||= await import(data.lib || LIB);
+      if (data.wasmPaths) tf.env.backends.onnx.wasm.wasmPaths = data.wasmPaths;
       say('Libreria caricata. Preparo il modello…', 'modello');
       let device = 'wasm';
       if (data.device === 'webgpu' && self.navigator?.gpu) { try { asr = await build(data.model, 'webgpu'); device = 'webgpu'; } catch (e) { say(`GPU non utilizzabile (${e?.message || e}): uso il processore…`, 'modello'); } }
