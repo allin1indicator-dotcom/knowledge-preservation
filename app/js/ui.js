@@ -968,7 +968,17 @@ async function guide() {
     <li><b>Chiudi sempre</b> con: «C'è qualcosa che non le ho chiesto?» e «C'è qualcosa che preferisce non conservare?».</li>
     <li><b>Subito dopo</b>: rinomina il file, fai due copie, importalo qui, scrivi le note di sessione.</li>
   </ol></div>
-  <div class="card"><h2>Il percorso nell'app</h2><p>Persona → Consenso → Profilo → Piano → Sessione (intervista, registrazione o importazione audio) → Trascrizione → Estrazione (copia la richiesta in Claude, incolla la risposta) → Revisione → Esporta archivio.</p></div>
+  <div class="card"><h2>Il percorso nell'app, passo per passo</h2><ol>
+    <li><b>Persona e profilo.</b> Crea la persona e compila il profilo <i>prima</i> di registrare: luogo di nascita, luoghi, mestieri e soprattutto «Nomi da riconoscere» (familiari, animali, paesi, soprannomi). Servono a correggere i nomi sbagliati dal motore.</li>
+    <li><b>Consenso.</b> Registra i consensi nella scheda della persona: registrare, trascrivere, elaborazione AI, condivisione. Senza, l'app blocca il passo corrispondente.</li>
+    <li><b>Sessione e domande.</b> Apri la sessione: a sinistra le domande. «● Rispondi» registra la risposta e la collega alla domanda; «Seconda versione» rifà la risposta senza cancellare la prima; «Riapri» annulla un «Fatta» o «Salta» premuto per sbaglio. Sotto ogni domanda vedi le sue risposte.</li>
+    <li><b>Registrazione.</b> Meglio con cuffie o telefono a 15–20 cm dalla voce: un microfono basso peggiora la trascrizione. Una registrazione libera (una conversazione senza domande) o un file importato seguono lo stesso percorso. Segna «Prova» le prove: restano fuori dal testo per l'AI. «Elimina registrazione…» toglie audio e trascrizioni (3 passaggi).</li>
+    <li><b>Trascrivi tutto.</b> Scegli il modello (small, consigliato), tieni lo schermo acceso e attendi: circa 1,6 volte la durata dell'audio. Funziona sul dispositivo, gratis. Il risultato è una <b>bozza</b>: nomi e dialetto avranno errori.</li>
+    <li><b>Correzione con l'AI.</b> Premi «Copia tutto per l'AI» e poi «Copia». Apri ChatGPT, Gemini o Claude, incolla e invia: risponde con un solo blocco di codice. Copia quel blocco, torna qui e incollalo in «Incolla testo corretto», poi «Importa».</li>
+    <li><b>Dubbi e nomi.</b> Per ogni riga scegli «✓ Giusto», «Correggi» o «Chiedi» (da chiedere al narratore); «Conferma tutti» se sono giusti. Il testo corretto resta una <i>interpretazione AI</i>: la trascrizione originale non cambia mai.</li>
+    <li><b>Estrazione e revisione.</b> «Prepara richiesta per Claude e copia», incolla la risposta in «Importa risposta», poi rivedi ogni elemento (fedele a ciò che ha detto, correggi, contesta, rifiuta).</li>
+    <li><b>Libro e archivio.</b> Dalla scheda della persona: vista «Libro» per leggere e stampare. Poi «Archivio» per il backup: i dati sono solo in questo dispositivo, esporta spesso.</li>
+  </ol></div>
   <div class="card"><h2>Kit completo</h2><p>Protocollo, banca domande, guida per la prima intervista, moduli di consenso e schede: <a href="${KIT_URL}">cartella kit del progetto</a>.</p></div>`;
 }
 

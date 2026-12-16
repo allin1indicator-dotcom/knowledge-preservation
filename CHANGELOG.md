@@ -2,6 +2,7 @@
 > Voci nuove in alto, una riga ciascuna.
 
 - 2026-12-16: campo «Nomi da riconoscere» nel profilo; il blocco per l'AI li elenca (con luogo di nascita, coniuge, luoghi) per correggere «all'Omagna» → «Lomagna». Whisper non accetta un suggerimento iniziale (binding WASM fisso).
+- 2026-12-16: guida rapida: «Il percorso nell'app» riscritto in 9 passi (profilo e nomi, consenso, risposte multiple, prove, trascrizione, correzione con l'AI, dubbi, estrazione, libro e backup).
 - 2026-12-16: prompt di correzione generale e più chiaro (qualità audio, esempio «a Remini» → «a Rimini», codici segmento spiegati con esempio `[R1-s1, R1-s2]`), niente riferimenti all'archivio reale in prompt, kit e test.
 - 2026-12-16: una domanda può avere più risposte («Seconda versione», mai sovrascrive), sotto ogni domanda le risposte con anteprima della trascrizione, «Riapri» per un «Fatta» sbagliato; nomi file con la domanda (`_qDOMANDA`); decisione 0006.
 - 2026-12-16: registrazioni: «Prova: non includere nel testo per l'AI», «Elimina registrazione…» (3 passaggi; toglie anche le trascrizioni; se era l'unica risposta la domanda torna da fare), numeri di parte senza collisioni dopo un'eliminazione; id segmento univoci `R7-s3`; prompt per ChatGPT/Gemini/Claude a risposta unica in un blocco di codice (anche in `kit/prompt/correggere-testo.md`).
