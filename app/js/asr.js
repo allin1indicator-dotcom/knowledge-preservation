@@ -6,6 +6,8 @@ export const WHISPER_MODELS = {
 };
 export const SAMPLE_RATE = 16000;
 
+export const isAudible = (samples, sr = SAMPLE_RATE) => samples.length >= sr / 2 && samples.some((v) => v !== 0);
+
 // Cut points near `windowSec` boundaries, moved to the quietest 100 ms within ±`searchSec` so words are not split.
 export function splitWindows(samples, { sr = SAMPLE_RATE, windowSec = 180, searchSec = 3 } = {}) {
   const win = windowSec * sr; const out = []; let start = 0;
@@ -69,6 +71,8 @@ export class LocalAsr {
   async transcribe(blob, onProgress = () => {}, opts = {}) {
     this.onStatus('Decodifico l\'audio…', 'decodifica');
     const samples = await decode16k(blob);
+    // An empty or near-empty buffer sent to the model can exhaust the tab's memory: refuse it before it gets there.
+    if (!isAudible(samples)) throw Object.assign(new Error('registrazione vuota o più corta di mezzo secondo'), { skip: true });
     const windows = splitWindows(samples); const segments = [];
     for (let i = 0; i < windows.length; i++) {
       if (i > 0 && i % 4 === 0 && this.model) { const m = this.model; this.worker?.terminate(); this.worker = null; this.model = null; this.pending.clear(); await this.load(m, opts); }

@@ -268,3 +268,11 @@ test('asr helpers: quiet-point windows and segment conversion', async () => {
   assert.equal(w[1].end, s.length);
   assert.deepEqual(chunksToSegments([{ timestamp: [0, 2.5], text: ' Ciao ' }, { timestamp: [3, null], text: ' ' }], 180), [{ start: 180, end: 182.5, speaker: '', text: 'Ciao' }]);
 });
+
+test('asr: empty or near-empty audio is refused before reaching the model', async () => {
+  const { isAudible } = await import('../app/js/asr.js');
+  assert.equal(isAudible(new Float32Array(0)), false);
+  assert.equal(isAudible(new Float32Array(16000)), false); // silence
+  assert.equal(isAudible(new Float32Array(100).fill(0.1)), false); // too short
+  assert.equal(isAudible(new Float32Array(16000).fill(0.1)), true);
+});
