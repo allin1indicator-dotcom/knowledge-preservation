@@ -78,6 +78,7 @@ try {
   await page.locator('[data-act=verify]').last().click();
   await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Integro'));
   assert.equal(await page.locator('audio').count(), 2);
+  assert.match(await page.locator('[data-act=asrRun]').textContent(), /Trascrivi tutto \(2\)/); // local Whisper button (not clicked: needs CDN + model)
 
   step('answer one question with its own recording; re-render must not lose the stop button');
   const row = page.locator('.q.row:not(.done)').filter({ has: page.locator('[data-act=qRecStart]') }).first();

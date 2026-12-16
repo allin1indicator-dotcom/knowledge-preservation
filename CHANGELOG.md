@@ -1,6 +1,7 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
 
+- 2026-12-16: «Trascrivi tutto (N)»: trascrizione locale con Whisper nel browser (gratis, offline dopo il primo uso, collegamento automatico alla registrazione), decisione 0005; da provare su iPad.
 - 2026-12-16: barra in basso sempre visibile nella sessione («Chiusura (sempre)» con le 4 domande + appunti + Salva), a tendina; la chiusura si fa una volta a fine sessione.
 - 2026-12-16: grafica iPad: sessione a 2 colonne (domande | registrazione, trascrizione, conoscenza), domanda attiva evidenziata, «Fatta/Salta» compatti, banner di backup onesto (aggiornato / modifiche dopo il backup / nessun backup), palette #1E3A2F/#F7F6F2.
 - 2026-12-16: vista «Libro» per persona (capitoli per tema dagli elementi rivisti, copia per me/famiglia, HTML e PDF), decisione 0004.

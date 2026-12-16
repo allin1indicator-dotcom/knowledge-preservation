@@ -16,6 +16,7 @@
 | Cancellazione di una persona con audit senza contenuti | unit |
 
 ## Implementato ma non testato qui
+- **Trascrizione locale (Whisper)**: libreria e modelli da CDN (jsDelivr, Hugging Face), mai eseguiti in questa sessione; prova su iPad con le registrazioni reali (tempo, qualità, dialetto). Decisione `0005`.
 - **Safari su iPad/iPhone**: registrazione (`audio/mp4`), wake lock, download/salvataggio in File, aggiunta alla schermata Home, service worker. Da provare prima dell'uso reale con una sessione di prova di 2 minuti.
 - **Chiamate reali** ad Anthropic (estrazione/domande) e OpenAI (trascrizione): codice scritto secondo le API documentate, nessuna chiamata eseguita (nessuna chiave usata).
 - Pubblicazione su GitHub Pages (workflow presente, non eseguito).
@@ -37,6 +38,7 @@
 4. **Fase 4–5:** servizi premium, B2B, grafo delle conoscenze tra testimonianze, ricerca semantica e risposte con citazione obbligatoria.
 
 ## Prossimo passo
+000. Provare «Trascrivi tutto» su iPad con le 5 registrazioni: tempo, GPU o processore, qualità (dialetto). Esito → predefinito oppure OpenAI.
 00. Fase 4: riassunto biografico automatico dalle frasi confermate; formato da definire con riferimenti biografici (chat a parte).
 0. Provare su iPad «Libro» (scheda della persona): lettura, «Ascolta», «Salva il libro (HTML)», «Stampa / PDF».
 1. Prova su iPad (checklist in `docs/decisioni/0003-registrazione-per-domanda-e-cloud.md`): «Rispondi», «Salva nel cloud», importazione da Memo Vocali. Se un import fallisce, il messaggio in rosso sotto il campo dice perché: annotarlo.
