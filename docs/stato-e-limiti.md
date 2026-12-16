@@ -21,6 +21,7 @@
 - Pubblicazione su GitHub Pages (workflow presente, non eseguito).
 
 ## Limiti noti
+- Il foglio «Condividi» non permette all'app di scegliere o creare cartelle nel cloud, né di rileggerle: si sceglie la cartella a mano (iOS ricorda l'ultima). Per rimportare si usa il selettore file.
 - Su iPad la registrazione nell'app si interrompe se lo schermo si spegne o si cambia app: per le sessioni vere usare **anche** Memo Vocali.
 - Dati solo nel browser del dispositivo; niente sincronizzazione né multiutente; backup manuale.
 - Nessuna identificazione automatica dei parlanti (si importa se il file di trascrizione la contiene, si corregge a mano).
@@ -34,3 +35,8 @@
 2. **Fase 2, prodotto personale:** backup verso il cloud dell'utente (E1), trascrizione locale nel browser, «versione diversa» nell'interfaccia (`relateKnowledge` già nel servizio), servizio assistito a pagamento per 10 famiglie o enti (E5).
 3. **Fase 3, patrimonio condiviso:** licenze e revocabilità (E2), terze persone (E3), DPIA (E4), backend con account e ruoli, contributi volontari.
 4. **Fase 4–5:** servizi premium, B2B, grafo delle conoscenze tra testimonianze, ricerca semantica e risposte con citazione obbligatoria.
+
+## Prossimo passo
+1. Prova su iPad (checklist in `docs/decisioni/0003-registrazione-per-domanda-e-cloud.md`): «Rispondi», «Salva nel cloud», importazione da Memo Vocali. Se un import fallisce, il messaggio in rosso sotto il campo dice perché: annotarlo.
+2. Prima intervista vera.
+3. Fase 2: collegamento diretto a un cloud (OAuth) solo dopo la prova su iPad e un backend.

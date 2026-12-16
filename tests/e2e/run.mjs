@@ -76,6 +76,19 @@ try {
   await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Integro'));
   assert.equal(await page.locator('audio').count(), 2);
 
+  step('answer one question with its own recording; re-render must not lose the stop button');
+  const row = page.locator('.q.row:not(.done)').filter({ has: page.locator('[data-act=qRecStart]') }).first();
+  const qid = await row.locator('[data-act=qRecStart]').getAttribute('data-q');
+  await row.locator('[data-act=qRecStart]').click();
+  await page.waitForSelector(`[data-act=qRecStop][data-q="${qid}"]`);
+  await page.waitForTimeout(2000);
+  await page.locator('[data-act=ask][data-s=skipped]').last().click(); // forces a re-render mid-recording
+  await page.waitForSelector(`[data-act=qRecStop][data-q="${qid}"]`);
+  await page.click(`[data-act=qRecStop][data-q="${qid}"]`);
+  await page.waitForSelector('text=risposta a «');
+  await page.waitForSelector('text=Risposta salvata');
+  assert.equal(await page.locator('audio').count(), 3);
+
   step('transcript');
   await page.selectOption('#f-rec', { index: 2 });
   await page.fill('#ttext', `[00:00:00] INT: Mi racconta dove è nato?
@@ -141,7 +154,7 @@ try {
   await dl.saveAs(zipPath);
   const entries = await readZip(readFileSync(zipPath));
   const data = JSON.parse(new TextDecoder().decode(entries.get('archive.json')));
-  assert.equal(data.recordings.length, 2);
+  assert.equal(data.recordings.length, 3);
   assert.equal(data.knowledge.length, 2);
   assert.ok(data.knowledge.some((k) => k.review.status === 'corrected' && k.versions.length === 1));
   assert.ok([...entries.keys()].some((n) => /^audio\/\d{4}-\d{2}-\d{2}_rossi-giuseppe_s01_p02\.wav$/.test(n)));
@@ -163,7 +176,7 @@ try {
   await p2.click('form[data-form=import] button');
   await p2.waitForFunction(() => document.querySelector('#toast').textContent.includes('Importato'));
   await p2.click('[data-act=verifyAll]');
-  await p2.waitForSelector('text=Tutte integre (2)');
+  await p2.waitForSelector('text=Tutte integre (3)');
   await p2.goto(`${BASE}#home`);
   await p2.waitForSelector('text=Giuseppe Rossi');
 

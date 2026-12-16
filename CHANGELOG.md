@@ -1,0 +1,6 @@
+# CHANGELOG
+> Voci nuove in alto, una riga ciascuna.
+
+- 2026-12-16: tasto «● Rispondi» per domanda (un originale per risposta, `question_id`), «Salva nel cloud» (foglio Condividi), importazione con errori visibili, consenso mancante spiegato, controlli di registrazione ripristinati dopo «Fatta/Salta»; decisione 0003.
+- 2026-12-16: principi di metodo (confronta, direttive, chiusura) aggiunti a `CLAUDE.md`; aggiunto questo file.
+- 2026-12-14: v0.1.0, kit per interviste e app MVP (PR #1).

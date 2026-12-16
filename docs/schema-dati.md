@@ -13,7 +13,7 @@ Il consenso corrente è il record non sostituito più recente.
 `id, person_id, number, date, title, interviewer, location, present, notes, live_notes, status (planned|done), visibility, asked{questionId: asked|skipped}, essential, created_at`
 
 ## recordings (originali immutabili)
-`id, session_id, person_id, part, filename (AAAA-MM-GG_cognome-nome_sNN_pNN.ext), original_name, mime, size, sha256, duration, source (recorded|imported), created_at, added_by, audio_missing?`
+`id, session_id, person_id, part, filename (AAAA-MM-GG_cognome-nome_sNN_pNN.ext), original_name, mime, size, sha256, duration, question_id (domanda a cui risponde, opzionale), source (recorded|imported), created_at, added_by, audio_missing?`
 Il contenuto binario è in `audio/<filename>` nell'esportazione.
 
 ## transcripts

@@ -85,7 +85,7 @@ async function route() {
   document.querySelectorAll('.top nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#${view}`));
   try { await (views[view] || home)(id ? decodeURIComponent(id) : null); } catch (e) { console.error(e); app.innerHTML = `<div class="card warnbox"><p>Errore: ${esc(e.message)}</p></div>`; }
 }
-const rerender = () => route();
+const rerender = async () => { await route(); restoreRecUI(); };
 addEventListener('hashchange', route);
 
 // Delegated events: data-act on buttons, data-form on forms.
@@ -259,7 +259,22 @@ ACT.newSession = async (el) => {
 };
 
 // ---------- session ----------
-let recorder = null;
+let recorder = null; // { rec: Recorder, sessionId, questionId|null }
+let pendingShare = null;
+const qText = (id, ...lists) => lists.flat().find((q) => q.id === id)?.text || id;
+// A re-render (e.g. «Fatta») replaces the DOM: put the recording controls back in their live state.
+function restoreRecUI() {
+  if (!recorder || current !== 'session') return;
+  const c = document.getElementById('clock'); if (c) c.classList.add('live');
+  if (recorder.questionId) {
+    const b = app.querySelector(`[data-act=qRecStart][data-q="${CSS.escape(recorder.questionId)}"]`);
+    if (b) { b.dataset.act = 'qRecStop'; b.textContent = '■ Ferma e salva'; }
+  } else {
+    app.querySelector('[data-act=recStart]')?.setAttribute('disabled', '');
+    app.querySelector('[data-act=recPause]')?.removeAttribute('disabled');
+    app.querySelector('[data-act=recStop]')?.removeAttribute('disabled');
+  }
+}
 async function session(id) {
   const s = await A.mustGet('sessions', id);
   const p = await A.mustGet('persons', s.person_id);
@@ -272,7 +287,7 @@ async function session(id) {
   const extra = snap.questions.filter((q) => q.person_id === p.id && q.status === 'open');
   const asked = s.asked || {};
   const closing = plan.closing;
-  const qRow = (q, kind) => `<div class="q row ${asked[q.id] ? 'done' : ''}" style="justify-content:space-between"><span>${esc(q.text)}</span><span class="row">${asked[q.id] ? `<span class="badge">${asked[q.id] === 'asked' ? 'fatta' : 'saltata'}</span>` : `<button data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="asked">Fatta</button><button data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="skipped">Salta</button>`}</span></div>`;
+  const qRow = (q, kind) => `<div class="q row ${asked[q.id] ? 'done' : ''}" style="justify-content:space-between"><span>${esc(q.text)}</span><span class="row">${asked[q.id] ? `<span class="badge">${asked[q.id] === 'asked' ? 'fatta' : 'saltata'}</span>` : `<button class="primary" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" ${canRecord() && consent.record_audio ? '' : 'disabled'}>● Rispondi</button><button data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="asked">Fatta</button><button data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="skipped">Salta</button>`}</span></div>`;
   app.innerHTML = `
   <p class="small"><a href="#person/${esc(p.id)}">← ${esc(p.name)}</a></p>
   <h1>Sessione ${s.number}: ${esc(s.title)}</h1>
@@ -293,6 +308,8 @@ async function session(id) {
       <li>Domande aperte, una alla volta, poi silenzio. Segui gli appigli: persone, luoghi, «si faceva così».</li>
       <li>Massimo 45 minuti. Fermati ai segni di stanchezza.</li></ul></details>
     <label class="check"><input type="checkbox" data-change="essential" data-id="${esc(id)}"${s.essential ? ' checked' : ''}> Sessione essenziale (poco tempo: le 5 domande più importanti)</label>
+    ${consent.record_audio ? '' : `<p class="warnbox small"><b>Registrazione bloccata: manca il consenso a registrare.</b> <a href="#person/${esc(p.id)}">Registralo ora nella scheda della persona</a>.</p>`}
+    ${pendingShare ? `<p class="card small"><b>Risposta salvata.</b> <button class="primary" data-act="shareRec" data-id="${esc(pendingShare)}">Salva nel cloud</button> <button data-act="hideShare">Più tardi</button></p>` : ''}
     <h3>Domande della sessione</h3>
     ${planned.map((q) => qRow(q, 'plan')).join('') || '<p class="muted">Piano esaurito: usa le domande aggiuntive.</p>'}
     ${extra.length ? `<h3>Domande aggiuntive</h3>${extra.map((q) => qRow(q, 'extra')).join('')}` : ''}
@@ -310,9 +327,11 @@ async function session(id) {
     <p class="muted small">Tieni lo schermo acceso e l'app in primo piano: su iPad la registrazione si interrompe se lo schermo si spegne o cambi app. Per sessioni lunghe usa anche Memo Vocali.</p>` : '<p class="muted">Registrazione non disponibile in questo browser: registra con Memo Vocali e importa il file.</p>'}
     <label for="audiofile">Importa un file audio o video (originale, es. da Memo Vocali → Salva su File)</label>
     <input id="audiofile" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.webm" multiple data-change="importAudio" data-id="${esc(id)}" ${consent.record_audio ? '' : 'disabled'}>
-    ${(await Promise.all(recs.map(async (r) => `<div class="q"><b>${esc(r.filename)}</b> <span class="muted small">${kb(r.size)}${r.duration ? ` · ${fmtTime(r.duration)}` : ''} · ${r.source === 'recorded' ? 'registrato nell\'app' : `importato da «${esc(r.original_name)}»`} · SHA-256 ${esc(r.sha256.slice(0, 12))}…</span>
+    ${consent.record_audio ? '' : '<p class="small muted">Importazione bloccata: manca il consenso a registrare (vedi sopra).</p>'}
+    <div id="importres" class="small" role="status"></div>
+    ${(await Promise.all(recs.map(async (r) => `<div class="q"><b>${esc(r.filename)}</b> <span class="muted small">${kb(r.size)}${r.duration ? ` · ${fmtTime(r.duration)}` : ''} · ${r.source === 'recorded' ? 'registrato nell\'app' : `importato da «${esc(r.original_name)}»`}${r.question_id ? ` · risposta a «${esc(qText(r.question_id, planned, extra, closing))}»` : ''} · SHA-256 ${esc(r.sha256.slice(0, 12))}…</span>
       ${r.audio_missing ? '<p class="muted">Audio non presente in questo archivio.</p>' : `<audio controls preload="none" src="${await blobUrl(r.id)}" style="width:100%"></audio>`}
-      <p class="row"><button data-act="verify" data-id="${esc(r.id)}">Verifica integrità</button><button data-act="dlRec" data-id="${esc(r.id)}">Scarica originale</button>${settings.openaiKey && consent.transcribe && consent.ai_processing ? `<button data-act="transcribeApi" data-id="${esc(r.id)}">Trascrivi con OpenAI</button>` : ''}</p></div>`))).join('')}
+      <p class="row"><button data-act="verify" data-id="${esc(r.id)}">Verifica integrità</button><button data-act="shareRec" data-id="${esc(r.id)}">Salva nel cloud</button><button data-act="dlRec" data-id="${esc(r.id)}">Scarica originale</button>${settings.openaiKey && consent.transcribe && consent.ai_processing ? `<button data-act="transcribeApi" data-id="${esc(r.id)}">Trascrivi con OpenAI</button>` : ''}</p></div>`))).join('')}
   </div>
 
   <h2>3. Trascrizione</h2>
@@ -376,14 +395,49 @@ ACT.followups = async (el) => {
 };
 ACT.keepFollowup = async (el) => { await A.addQuestion(el.dataset.p, { text: el.dataset.text, source: 'followup' }); el.disabled = true; el.textContent = 'Aggiunta'; };
 ACT.recStart = async (el) => {
-  recorder = new Recorder({ onTick: (t) => { const c = document.getElementById('clock'); if (c) c.textContent = fmtTime(t); } });
-  await recorder.start();
-  document.getElementById('clock').classList.add('live');
-  el.disabled = true;
-  app.querySelector('[data-act=recPause]').disabled = false;
-  app.querySelector('[data-act=recStop]').disabled = false;
+  await startRecorder(el.dataset.id, null);
+  restoreRecUI();
   toast('Registrazione avviata');
 };
+async function startRecorder(sessionId, questionId) {
+  if (recorder) throw new Error('Una registrazione è già in corso: fermala prima.');
+  const rec = new Recorder({ onTick: (t) => { const c = document.getElementById('clock'); if (c) c.textContent = fmtTime(t); } });
+  await rec.start();
+  recorder = Object.assign(rec, { sessionId, questionId });
+}
+// One answer = one original recording linked to its question; the question is marked as asked.
+ACT.qRecStart = async (el) => {
+  await startRecorder(el.dataset.id, el.dataset.q);
+  restoreRecUI();
+  toast('Registrazione avviata: parla, poi «Ferma e salva»');
+};
+ACT.qRecStop = async (el) => {
+  const { questionId, sessionId } = recorder;
+  const { blob, duration } = await recorder.stop();
+  recorder = null;
+  let rec;
+  try { rec = await A.addRecording(sessionId, blob, { source: 'recorded', duration, question_id: questionId }); } catch (e) {
+    download(blob, `registrazione-non-salvata-${Date.now()}.${blob.type.includes('mp4') ? 'm4a' : 'webm'}`);
+    throw new Error(`Salvataggio non riuscito (${e.message}): il file è stato scaricato per non perderlo.`);
+  }
+  const s = await A.mustGet('sessions', sessionId);
+  if (el.dataset.kind === 'extra') await A.markQuestion(questionId, 'asked', sessionId);
+  else await A.updateSession(sessionId, { asked: { ...(s.asked || {}), [questionId]: 'asked' } });
+  pendingShare = rec.id;
+  toast('Risposta salvata');
+  await rerender();
+};
+// Share sheet → the user picks Drive / iCloud / Files; the file already has its archive name.
+ACT.shareRec = async (el) => {
+  const r = await A.mustGet('recordings', el.dataset.id);
+  const blob = await store.getBlob(r.id);
+  if (!blob) throw new Error('Audio non disponibile su questo dispositivo');
+  const file = new File([blob], r.filename, { type: r.mime });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: r.filename }); pendingShare = null; toast('Copia salvata'); await rerender(); } catch (e) { if (e.name !== 'AbortError') throw e; }
+  } else { download(blob, r.filename); toast('Condivisione non disponibile: file scaricato'); }
+};
+ACT.hideShare = async () => { pendingShare = null; await rerender(); };
 ACT.recPause = async (el) => {
   if (recorder.state === 'recording') { recorder.pause(); el.textContent = 'Riprendi'; } else { recorder.resume(); el.textContent = 'Pausa'; }
 };
@@ -400,11 +454,20 @@ ACT.recStop = async (el) => {
   await rerender();
 };
 ACT.importAudio = async (el) => {
+  const ok = []; const failed = [];
   for (const file of el.files) {
-    const dur = await audioDuration(file);
-    await A.addRecording(el.dataset.id, file, { original_name: file.name, source: 'imported', duration: dur });
+    try {
+      const dur = await audioDuration(file);
+      await A.addRecording(el.dataset.id, file, { original_name: file.name, source: 'imported', duration: dur });
+      ok.push(file.name);
+    } catch (e) { failed.push(`${file.name}: ${e.message}`); }
   }
-  toast('Audio importato: originale conservato con impronta SHA-256'); await rerender();
+  el.value = '';
+  await rerender();
+  // Errors stay on screen (a toast disappears before they can be read).
+  const box = document.getElementById('importres');
+  if (box) box.innerHTML = `${ok.length ? `<p>Importati ${ok.length}: originali conservati con impronta SHA-256.</p>` : ''}${failed.map((f) => `<p class="warnbox">Non importato → ${esc(f)}</p>`).join('')}`;
+  toast(failed.length ? 'Importazione non riuscita: vedi il messaggio sotto' : 'Audio importato', 5000);
 };
 function audioDuration(file) {
   return new Promise((resolve) => {
