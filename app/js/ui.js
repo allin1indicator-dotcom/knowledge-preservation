@@ -374,9 +374,10 @@ async function session(id) {
     return `<div class="card ${consent.transcribe ? '' : 'warnbox'}"><h3>Trascrizione automatica (gratis, sul dispositivo)</h3>
     <p class="small muted">Nessun costo e l'audio non esce dall'iPad. Al primo uso scarica il modello (usa il Wi-Fi); poi funziona anche offline. Tieni lo schermo acceso. Il dialetto e le voci difficili possono dare errori: rileggi sempre.</p>
     ${consent.transcribe ? '' : '<p><b>Manca il consenso a trascrivere</b> (scheda della persona).</p>'}
-    <div class="row"><select id="asrmodel" aria-label="Modello">${opt(WHISPER_MODELS, settings.asrModel || 'Xenova/whisper-small')}</select>
+    <div class="row"><select id="asrmodel" aria-label="Modello">${opt(WHISPER_MODELS, settings.asrModel || 'Xenova/whisper-base')}</select>
+    <select id="asrdevice" aria-label="Dispositivo">${opt({ wasm: 'Processore (stabile)', webgpu: 'GPU (veloce, sperimentale)' }, settings.asrDevice || 'wasm')}</select>
     <button class="primary" data-act="asrRun" data-id="${esc(id)}" ${consent.transcribe && todo.length ? '' : 'disabled'}>Trascrivi tutto (${todo.length})</button><button data-act="asrStop" id="asrstop" hidden>Interrompi</button></div>
-    <p class="small" id="asrstat" role="status">${todo.length ? '' : 'Tutte le registrazioni hanno già una trascrizione.'}</p></div>`;
+    <p class="small${asrError ? ' b-bad' : ''}" id="asrstat" role="status">${asrError || (todo.length ? '' : 'Tutte le registrazioni hanno già una trascrizione.')}</p></div>`;
   })()}
   <div class="card">
     ${trs.map((t) => transcriptBlock(t, recs)).join('')}
@@ -548,20 +549,28 @@ FORM.addTranscript = async (f, d) => {
   await A.addTranscript(f.dataset.id, { segments, recording_id: d.recording_id || null, source: d.text && name ? `imported:${format}` : `manual:${format}` });
   toast(`Trascrizione salvata: ${segments.length} segmenti`); await rerender();
 };
-let asr = null;
+let asr = null; let asrError = '';
+// A crash (iOS reloading the page for lack of memory) leaves no error: remember the stage so the next visit can say where it stopped.
+const ASR_KEY = 'kp.asrRun';
+const asrLast = (() => { try { const v = JSON.parse(localStorage.getItem(ASR_KEY)); localStorage.removeItem(ASR_KEY); return v; } catch { return null; } })();
+if (asrLast?.stage) asrError = `L'ultimo tentativo si è fermato senza errore durante «${asrLast.stage}» (modello ${asrLast.model}, ${asrLast.device}): di solito è la memoria dell'iPad. Prova «Veloce (base)» con «Processore».`;
 ACT.asrStop = async () => { asr?.stop(); asr = null; };
 ACT.asrRun = async (el) => {
   const sid = el.dataset.id; const stat = document.getElementById('asrstat'); const say = (t) => { stat.textContent = t; };
-  const model = document.getElementById('asrmodel').value; settings.asrModel = model; saveSettings();
+  const model = document.getElementById('asrmodel').value; settings.asrModel = model;
+  const device = document.getElementById('asrdevice').value; settings.asrDevice = device; saveSettings(); asrError = '';
+  const mark = (stage) => { try { localStorage.setItem(ASR_KEY, JSON.stringify({ stage, model, device, at: Date.now() })); } catch { /* optional */ } };
   const snap = await A.snapshot();
   const todo = snap.recordings.filter((r) => r.session_id === sid && !r.audio_missing && !snap.transcripts.some((t) => t.recording_id === r.id));
   if (!todo.length) return say('Niente da trascrivere.');
   let wake = null; try { wake = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
   el.disabled = true; document.getElementById('asrstop').hidden = false;
-  asr = new LocalAsr(say); const started = Date.now(); let done = 0;
+  asr = new LocalAsr((t, stage) => { say(t); if (stage) mark(stage); }); const started = Date.now(); let done = 0; let failed = false;
   try {
-    await asr.load(model);
+    mark('avvio');
+    await asr.load(model, { device });
     for (const r of todo) {
+      mark(`trascrizione ${r.filename}`);
       const label = `${done + 1}/${todo.length}`;
       const segments = await asr.transcribe(await store.getBlob(r.id), (f) => say(`Trascrivo ${label} (${r.filename}): ${Math.round(f * 100)}% · ${asr.device === 'webgpu' ? 'GPU' : 'processore'}`));
       if (!segments.length) { say(`${r.filename}: nessun parlato riconosciuto.`); continue; }
@@ -570,8 +579,10 @@ ACT.asrRun = async (el) => {
     }
     toast(`Trascrizione completata: ${done} registrazioni in ${Math.round((Date.now() - started) / 1000)} s. Rileggi i testi.`, 8000);
   } catch (e) {
-    if (e.message !== 'interrotto') say(`Trascrizione non riuscita: ${e.message}. Se è la prima volta controlla la connessione.`);
-  } finally { wake?.release?.(); asr?.stop(); asr = null; }
+    if (e.message !== 'interrotto') { failed = true; asrError = `Trascrizione non riuscita: ${e.message}. Se è la prima volta controlla la connessione; altrimenti prova «Veloce (base)» con «Processore».`; say(asrError); }
+  } finally { try { localStorage.removeItem(ASR_KEY); } catch { /* optional */ } wake?.release?.(); asr?.stop(); asr = null; }
+  // On failure keep the page as it is: a re-render would wipe the message and jump to the top.
+  if (failed) { el.disabled = false; document.getElementById('asrstop').hidden = true; return; }
   await rerender();
 };
 ACT.transcribeApi = async (el) => {

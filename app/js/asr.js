@@ -47,7 +47,7 @@ export class LocalAsr {
     if (this.worker) return;
     this.worker = new Worker(new URL('./asr-worker.js', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data }) => {
-      if (data.type === 'status') return this.onStatus(data.text);
+      if (data.type === 'status') return this.onStatus(data.text, data.stage);
       const p = this.pending.get(data.id); if (!p) return;
       this.pending.delete(data.id);
       data.type === 'error' ? p.reject(new Error(data.message)) : p.resolve(data);
@@ -59,9 +59,9 @@ export class LocalAsr {
     const id = ++this.seq;
     return new Promise((resolve, reject) => { this.pending.set(id, { resolve, reject }); this.worker.postMessage({ ...msg, id }, transfer); });
   }
-  async load(model) {
+  async load(model, { device = 'wasm', lib } = {}) {
     if (this.model === model) return;
-    const r = await this._call({ type: 'load', model });
+    const r = await this._call({ type: 'load', model, device, lib });
     this.model = model; this.device = r.device;
   }
   // Returns segments for the whole recording; onProgress(fraction 0..1).
