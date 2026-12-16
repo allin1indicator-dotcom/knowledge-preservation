@@ -241,3 +241,19 @@ test('extraction prompt keeps opinions raw and attributed', async () => {
   const { EXTRACTION_RULES } = await import('../app/js/prompts.js');
   assert.match(EXTRACTION_RULES, /senza ammorbidirli, giudicarli, correggerli/);
 });
+
+test('book: thematic chapters from reviewed knowledge only; family copy needs shared visibility', async () => {
+  const { buildBook, bookBody } = await import('../app/js/book.js');
+  const { a, p, s } = await setup();
+  const mk = (type, title) => a.addKnowledge(null, { type, title, statement: `s ${title}` }, { person_id: p.id, session_id: s.id });
+  await mk('memory', 'Ricordo A'); const k2 = await mk('skill', 'Sapere B'); const k3 = await mk('opinion', 'Idea <C>');
+  await a.reviewKnowledge(k2.id, { status: 'rejected' });
+  await a.setVisibility(k3.id, 'family');
+  const snap = await a.snapshot();
+  const priv = buildBook({ person: p, knowledge: snap.knowledge, sessions: snap.sessions });
+  assert.deepEqual(priv.chapters.map((c) => c.title), ['Ricordi ed esperienze', 'Idee, valori e lezioni']);
+  assert.equal(priv.count, 2);
+  const fam = buildBook({ person: p, knowledge: snap.knowledge, sessions: snap.sessions, audience: 'family' });
+  assert.equal(fam.count, 1);
+  assert.match(bookBody(fam), /Idea &lt;C&gt;/);
+});
