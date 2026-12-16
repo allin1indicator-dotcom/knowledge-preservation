@@ -2,6 +2,7 @@
 > Voci nuove in alto, una riga ciascuna.
 
 - 2026-12-16: Whisper: aggiunto il modello tiny (~40 MB) per capire se il blocco dipende dalla memoria.
+- 2026-12-16: Whisper provato in Chromium (tiny e base completano 110 s in ~74 s); il blocco su iPad è memoria di iOS; esposto `wasmPaths` per i test.
 - 2026-12-16: elimina trascrizione (3 passaggi: pannello, spunta, scrivere ELIMINA; l'audio non si tocca; bloccata se ci sono elementi di conoscenza collegati; registrata nell'audit).
 - 2026-12-16: Whisper: le registrazioni vuote o sotto mezzo secondo vengono saltate (segnalate) invece di bloccare il modello; le altre proseguono.
 - 2026-12-16: Whisper: worker riavviato tra un file e l'altro e ogni 4 parti (memoria di Safari), diagnosi con file e parte, «Interrompi» nascosto a riposo.

@@ -62,9 +62,9 @@ export class LocalAsr {
     const id = ++this.seq;
     return new Promise((resolve, reject) => { this.pending.set(id, { resolve, reject }); this.worker.postMessage({ ...msg, id }, transfer); });
   }
-  async load(model, { device = 'wasm', lib } = {}) {
+  async load(model, { device = 'wasm', lib, wasmPaths } = {}) {
     if (this.model === model) return;
-    const r = await this._call({ type: 'load', model, device, lib });
+    const r = await this._call({ type: 'load', model, device, lib, wasmPaths });
     this.model = model; this.device = r.device;
   }
   // Returns segments for the whole recording; onProgress(fraction 0..1).
