@@ -1,6 +1,7 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
 
+- 2026-12-16: Whisper: worker riavviato tra un file e l'altro e ogni 4 parti (memoria di Safari), diagnosi con file e parte, «Interrompi» nascosto a riposo.
 - 2026-12-16: Whisper: corretto il caricamento della libreria (indirizzo sbagliato, errore «onnxruntime-common»), errori non più cancellati dal ricaricamento della pagina, scelta Processore/GPU (predefinito: base + processore), diagnosi di interruzioni senza errore.
 - 2026-12-16: «Trascrivi tutto (N)»: trascrizione locale con Whisper nel browser (gratis, offline dopo il primo uso, collegamento automatico alla registrazione), decisione 0005; da provare su iPad.
 - 2026-12-16: barra in basso sempre visibile nella sessione («Chiusura (sempre)» con le 4 domande + appunti + Salva), a tendina; la chiusura si fa una volta a fine sessione.
