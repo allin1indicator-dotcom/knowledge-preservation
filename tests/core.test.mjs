@@ -229,3 +229,10 @@ test('prompt and answer parsing', () => {
   assert.deepEqual(parseJsonAnswer('Ecco: {"items":[]} fine'), { items: [] });
   assert.equal(recordingFileName({ date: '2026-01-02', personName: 'Maria Teresa Bianchi', sessionNumber: 3, part: 2, ext: 'wav' }), '2026-01-02_bianchi-maria-teresa_s03_p02.wav');
 });
+
+test('a recording can be linked to the question it answers', async () => {
+  const ctx = await setup();
+  const r = await ctx.a.addRecording(ctx.s.id, new Blob([new Uint8Array([9, 8, 7])], { type: 'audio/mp4' }), { source: 'recorded', question_id: 'q-test' });
+  assert.equal(r.question_id, 'q-test');
+  assert.equal((await ctx.a.mustGet('recordings', r.id)).question_id, 'q-test');
+});

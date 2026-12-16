@@ -100,7 +100,7 @@ export class Archive {
   }
 
   // ---------- recordings: originals are immutable ----------
-  async addRecording(session_id, blob, { original_name = '', source = 'imported', duration = null, part = null } = {}) {
+  async addRecording(session_id, blob, { original_name = '', source = 'imported', duration = null, part = null, question_id = null } = {}) {
     const session = await this.mustGet('sessions', session_id);
     await this.requireConsent(session.person_id, 'record_audio');
     if (!blob || !blob.size) throw new ValidationError('file audio vuoto');
@@ -112,7 +112,7 @@ export class Archive {
     const ext = (original_name.match(/\.([a-z0-9]{2,4})$/i)?.[1] || extFromMime(blob.type)).toLowerCase();
     const r = {
       id: uid('r_'), session_id, person_id: session.person_id, part: n, source, original_name, mime: blob.type || 'application/octet-stream',
-      size: blob.size, sha256, duration, created_at: nowIso(), added_by: this.actor,
+      size: blob.size, sha256, duration, question_id, created_at: nowIso(), added_by: this.actor,
       filename: recordingFileName({ date: session.date, personName: person.name, sessionNumber: session.number, part: n, ext }),
     };
     await this.s.putBlob(r.id, blob);

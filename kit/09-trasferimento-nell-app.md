@@ -10,7 +10,7 @@ Serve un indirizzo web dove è pubblicata (vedi `README.md`, «Pubblicazione»).
 2. **Consenso**: nella scheda della persona registra i livelli di consenso (registrare, trascrivere, AI, famiglia, organizzazione, pubblico), come e quando è stato dato.
 3. **Piano**: l'app genera il piano di sessioni con domande personalizzate (anno di nascita → eventi storici vissuti; mestiere → domande sul mestiere…). Puoi aggiungere domande tue o generate con Claude (`prompt/preparare-domande.md`).
 4. **Sessione** → «Nuova sessione»: data, intervistatore, luogo, argomenti.
-5. **Audio**: «Importa audio» (scegli il file da File/Memo Vocali: in Memo Vocali → «…» → Salva su File) oppure «Registra» direttamente. L'app calcola l'impronta SHA-256 e conserva il file **originale invariato**.
+5. **Audio**: il modo più semplice è il tasto **● Rispondi** accanto a ogni domanda (un tocco avvia, un tocco ferma e salva), poi **Salva nel cloud** per mandare il file già rinominato in Drive/iCloud/File. Alternativa: «Importa audio» (scegli il file da File/Memo Vocali: in Memo Vocali → «…» → Salva su File) oppure «Registra» direttamente. L'app calcola l'impronta SHA-256 e conserva il file **originale invariato**.
 6. **Trascrizione**: incolla o importa (`.txt`, `.vtt`, `.srt`), oppure «Trascrivi con OpenAI» se hai configurato una chiave. Correggi i segmenti: l'app tiene l'originale e la storia delle correzioni.
 7. **Estrazione**: «Prepara richiesta per Claude» → Copia → incolla in Claude → incolla la risposta → «Importa». Oppure aggiungi elementi a mano.
 8. **Revisione**: per ogni elemento: Conferma · Correggi · Contesta · Rifiuta.
