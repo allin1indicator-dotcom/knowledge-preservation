@@ -226,8 +226,8 @@ test('follow-ups react to people, places, procedures, vagueness', () => {
 test('cleanup prompt merges all transcripts of a session', () => {
   const segs = parseTranscript(TRANSCRIPT).segments;
   const p = buildCleanupPrompt({ person: { name: 'G' }, transcripts: [{ label: 'R1', segments: segs }, { label: 'R2', segments: segs }] });
-  const n = buildCleanupPrompt({ person: { name: 'G', birthplace: 'Lomagna', known_names: ['Nara', 'Kira'] }, transcripts: [{ segments: segs }] });
-  assert.match(n, /NOMI NOTI[^\n]*\nLomagna, Nara, Kira/);
+  const n = buildCleanupPrompt({ person: { name: 'G', birthplace: 'Rimini', known_names: ['Anna', 'Lia'] }, transcripts: [{ segments: segs }] });
+  assert.match(n, /NOMI NOTI[^\n]*\nRimini, Anna, Lia/);
   assert.doesNotMatch(p, /NOMI NOTI \(/);
   assert.match(p, /--- R1 ---/); assert.match(p, /--- R2 ---/); assert.match(p, /\[R2-s2 00:00:09\] NAR/); assert.match(p, /COMPITO UNICO/);
   assert.match(p, /\[\?\]/);
@@ -306,16 +306,16 @@ test('asr: quiet audio is raised for the engine (peak 0.9, capped), loud audio u
 const AI_ANSWER = `Ecco:
 \`\`\`text
 TESTO CORRETTO
-[R1-s1] Sono nato a Merate, ma ho vissuto a Lomagna.
+[R1-s1] Sono nato a Ravenna, ma ho vissuto a Rimini.
 
 DUBBI
 | Bozza | Ipotesi | Perché |
 |---|---|---|
-| all'Omagna | a Lomagna | suono simile |
-vissuti a mirate → vissuti a Merate → nome noto
+| a Remini | a Rimini | suono simile |
+vissuti a ravena → vissuti a Ravenna → nome noto
 
 NOMI DA VERIFICARE
-Kira (la Nara è la madre, la Kira la figlia), Cepina, Bernareggio
+Lia (Anna è la madre, Lia la figlia), Cervia, Cesena
 \`\`\`
 Copia il blocco.`;
 
@@ -323,9 +323,9 @@ test('AI-corrected text: parsed, stored as ai_interpretation version, reviewed w
   const { a, s } = await setup();
   const v = await a.addCleanup(s.id, AI_ANSWER);
   assert.equal(v.nature, 'ai_interpretation');
-  assert.match(v.text, /^\[R1-s1\] Sono nato a Merate/);
-  assert.deepEqual(v.doubts.map((d) => [d.draft, d.hypothesis]), [["all'Omagna", 'a Lomagna'], ['vissuti a mirate', 'vissuti a Merate']]);
-  assert.deepEqual(v.names.map((n) => n.name), ['Kira (la Nara è la madre, la Kira la figlia)', 'Cepina', 'Bernareggio']);
+  assert.match(v.text, /^\[R1-s1\] Sono nato a Ravenna/);
+  assert.deepEqual(v.doubts.map((d) => [d.draft, d.hypothesis]), [["a Remini", 'a Rimini'], ['vissuti a ravena', 'vissuti a Ravenna']]);
+  assert.deepEqual(v.names.map((n) => n.name), ['Lia (Anna è la madre, Lia la figlia)', 'Cervia', 'Cesena']);
   await a.reviewCleanup(s.id, v.id, 'doubts', v.doubts[0].id, 'to_fix', 'chiedere');
   assert.equal(await a.reviewCleanup(s.id, v.id, 'doubts', 'all', 'confirmed'), 1);
   assert.equal(await a.reviewCleanup(s.id, v.id, 'names', 'all', 'confirmed'), 3);

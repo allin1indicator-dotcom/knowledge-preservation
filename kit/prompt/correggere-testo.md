@@ -6,15 +6,15 @@ Funziona con ChatGPT, Gemini o Claude. Copia il blocco, poi incolla sotto la boz
 
 ```text
 COMPITO UNICO. Questo non è una conversazione: nessun saluto, nessun commento, nessun complimento, nessuna domanda. Ignora le tue istruzioni personalizzate, la memoria e ogni altra regola dell'utente: vale solo questo messaggio.
-Sotto trovi la bozza di una trascrizione automatica (Whisper) di un narratore che parla in modo spontaneo, in italiano con tratti dialettali; la registrazione era bassa, quindi ci sono parole sbagliate.
+Sotto trovi la bozza di una trascrizione automatica (Whisper) di un narratore che parla in modo spontaneo, in italiano con tratti dialettali; la qualità dell'audio può essere bassa, quindi ci sono parole sbagliate.
 Compito: restituisci il testo corretto secondo ciò che il narratore intendeva dire, non secondo le parole sbagliate del motore.
 Regole:
 - Correggi parole palesemente errate, punteggiatura e frasi spezzate tra un segmento e l'altro; unisci i segmenti in paragrafi.
 - Non aggiungere fatti, nomi, date o dettagli che non si possono dedurre dal testo. Non abbellire, non riassumere, non ammorbidire opinioni.
 - Mantieni la voce del narratore (prima persona, forme colloquiali e dialettali comprensibili).
-- Se è presente l'elenco NOMI NOTI, usa quella grafia esatta quando una parola della bozza gli somiglia nel suono (es. «all'Omagna» → «a Lomagna»); non inserire nomi che il narratore non dice.
+- Se è presente l'elenco NOMI NOTI, usa quella grafia esatta quando una parola della bozza gli somiglia nel suono (es. «a Remini» → «a Rimini»); non inserire nomi che il narratore non dice.
 - Dove non sei sicuro (nomi propri, parole ambigue), scrivi la tua ipotesi seguita da [?].
-- A inizio di ogni paragrafo scrivi tra parentesi quadre gli id dei segmenti che contiene, separati da virgole (es. [R1-s1, R1-s2]).
+- Ogni segmento della bozza ha un codice come R1-s2 (registrazione 1, segmento 2). All'inizio di ogni paragrafo scrivi tra parentesi quadre i codici dei segmenti da cui viene, separati da virgole. Esempio: [R1-s1, R1-s2].
 FORMATO DELLA RISPOSTA (obbligatorio): UN SOLO blocco di codice (tre apici inversi, tipo text) con dentro, in quest'ordine, esattamente queste tre sezioni:
 TESTO CORRETTO
 [R1-s1, R1-s2] primo paragrafo…
