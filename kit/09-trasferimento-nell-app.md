@@ -13,7 +13,7 @@ Serve un indirizzo web dove è pubblicata (vedi `README.md`, «Pubblicazione»).
 5. **Audio**: il modo più semplice è il tasto **● Rispondi** accanto a ogni domanda (un tocco avvia, un tocco ferma e salva), poi **Salva nel cloud** per mandare il file già rinominato in Drive/iCloud/File. Alternativa: «Importa audio» (scegli il file da File/Memo Vocali: in Memo Vocali → «…» → Salva su File) oppure «Registra» direttamente. L'app calcola l'impronta SHA-256 e conserva il file **originale invariato**.
 6. **Trascrizione**: incolla o importa (`.txt`, `.vtt`, `.srt`), oppure «Trascrivi con OpenAI» se hai configurato una chiave. Correggi i segmenti: l'app tiene l'originale e la storia delle correzioni.
 7. **Estrazione**: «Prepara richiesta per Claude» → Copia → incolla in Claude → incolla la risposta → «Importa». Oppure aggiungi elementi a mano.
-8. **Revisione**: per ogni elemento: Conferma · Correggi · Contesta · Rifiuta.
+8. **Revisione**: per ogni elemento: Fedele · Correggi il riassunto · Qualcuno non è d'accordo · Non l'ha detto. Si controlla che il riassunto sia fedele a ciò che è stato detto, non se sia vero; «Fedele a tutti» conferma in blocco gli elementi con citazione verificata.
 9. **Archivio** → «Esporta archivio (.zip)»: contiene audio originali, trascrizioni, conoscenza, consensi, registro delle operazioni e impronte digitali. Salvalo in `Interviste/cognome-nome/archivio/` **e** in un secondo posto. Fallo dopo ogni sessione.
 
 ## Note su carta già esistenti

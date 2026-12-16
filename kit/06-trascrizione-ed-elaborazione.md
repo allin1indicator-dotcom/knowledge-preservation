@@ -37,6 +37,6 @@ Testo con tempi e chi parla, una battuta per riga:
 **A mano:** compila `modelli/scheda-conoscenza.md` o inserisci gli elementi nell'app.
 
 ## 5. Revisione della conoscenza (obbligatoria)
-Per ogni elemento estratto: **Confermato** · **Corretto** (con il testo corretto) · **Rifiutato** (non è ciò che è stato detto) · **Contestato** (il narratore o un familiare non è d'accordo). Nulla di generato dall'AI è considerato un fatto finché un umano non lo conferma, e anche allora resta scritto che è nato da un'interpretazione.
+Per ogni elemento estratto: **Fedele** (confermato) · **Corretto** (con il testo corretto) · **Rifiutato** (non è ciò che è stato detto) · **Contestato** (il narratore o un familiare non è d'accordo). Nulla di generato dall'AI è considerato un fatto finché un umano non lo conferma, e anche allora resta scritto che è nato da un'interpretazione.
 
 Se possibile, rileggi gli elementi importanti **con il narratore** nella sessione successiva: è anche un ottimo stimolo per nuovi ricordi.

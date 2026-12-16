@@ -547,7 +547,8 @@ async function knowledge(personId) {
     .sort((a, b) => String(ses[a.session_id]?.date).localeCompare(String(ses[b.session_id]?.date)) || (a.time_start ?? 0) - (b.time_start ?? 0));
   app.innerHTML = `
   <h1>Revisione della conoscenza</h1>
-  <p class="muted">Ogni elemento proposto dall'AI va confermato, corretto, contestato o rifiutato da una persona. Rileggere con il narratore è il modo migliore.</p>
+  <p class="muted">Si controlla solo che il riassunto sia <b>fedele a ciò che è stato detto</b>, non se ciò che è stato detto sia vero: ricordi, opinioni e confusioni restano come il narratore li ha raccontati. La citazione letterale non cambia mai.</p>
+  <p><button data-act="confirmAll">Fedele a tutti (con citazione verificata)</button></p>
   <div class="card grid">
     <div><label for="kp">Persona</label><select id="kp" data-change="kfilter" data-k="person_id"><option value="">Tutte</option>${opt(Object.fromEntries(snap.persons.map((p) => [p.id, p.name])), kFilter.person_id)}</select></div>
     <div><label for="kr">Stato</label><select id="kr" data-change="kfilter" data-k="review"><option value="">Tutti</option>${opt(REVIEW_STATES, kFilter.review)}</select></div>
@@ -562,8 +563,11 @@ function kCard(k, persons, ses, trs) {
   const reviewed = ['confirmed', 'corrected'].includes(k.review.status);
   return `<div class="card" id="k-${esc(k.id)}">
     <div class="row" style="justify-content:space-between"><span class="badge">${esc(KNOWLEDGE_TYPES[k.type])}</span><span class="row">${badgeNature(k.nature)}${badgeReview(k.review.status)}</span></div>
-    <h3>${esc(k.title)}</h3><p>${esc(k.statement)}</p>
-    ${k.quote ? `<blockquote>«${esc(k.quote)}»</blockquote>` : ''}
+    <h3>${esc(k.title)}</h3>
+    ${k.quote ? `<blockquote>«${esc(k.quote)}»</blockquote><p class="small muted">Parole del narratore (letterali)</p>` : '<p class="small b-bad">Nessuna citazione letterale verificata: confronta con la trascrizione.</p>'}
+    <p>${esc(k.statement)}</p>
+    ${['opinion', 'belief', 'hypothesis'].includes(k.type) ? '<p class="small muted">Punto di vista del narratore, non un fatto.</p>' : ''}
+    <p class="small"><b>Il riassunto è fedele a ciò che ha detto?</b></p>
     ${k.unverified_quote ? `<p class="small b-bad">Citazione proposta dall'AI non trovata nella trascrizione (scartata): «${esc(k.unverified_quote)}»</p>` : ''}
     <p class="small muted">${esc(persons[k.person_id]?.name)} · sessione ${s?.number ?? '?'} del ${esc(s?.date)}${k.time_start != null ? ` · ${fmtTime(k.time_start)}–${fmtTime(k.time_end)}` : ''}${k.people.length ? ` · persone: ${esc(k.people.join(', '))}` : ''}${k.places.length ? ` · luoghi: ${esc(k.places.join(', '))}` : ''}${k.period ? ` · periodo: ${esc(k.period)}` : ''}${k.origin?.model ? ` · ${esc(k.origin.model)}` : ''}</p>
     ${segs.length ? `<details><summary class="small">Fonte nella trascrizione (${esc(k.segment_ids.join(', '))})</summary>${segs.map((x) => `<p class="small"><span class="muted">${esc(x.id)} ${x.start != null ? fmtTime(x.start) : ''} ${esc(x.speaker)}</span> ${esc(x.text)}</p>`).join('')}</details>` : ''}
@@ -571,10 +575,10 @@ function kCard(k, persons, ses, trs) {
     ${k.versions.length ? `<details><summary class="small">Versioni precedenti (${k.versions.length})</summary>${k.versions.map((v) => `<p class="small">${new Date(v.at).toLocaleString('it')} · ${esc(v.by)}: ${esc(JSON.stringify(v.before))}</p>`).join('')}</details>` : ''}
     <div class="row">
       ${k.recording_id && k.time_start != null ? `<button data-act="play" data-rec="${esc(k.recording_id)}" data-t="${k.time_start}">▶ Ascolta</button>` : ''}
-      <button class="primary" data-act="review" data-id="${esc(k.id)}" data-s="confirmed">Conferma</button>
-      <button data-act="correctForm" data-id="${esc(k.id)}">Correggi</button>
-      <button data-act="contest" data-id="${esc(k.id)}">Contesta</button>
-      <button class="danger" data-act="review" data-id="${esc(k.id)}" data-s="rejected">Rifiuta</button>
+      <button class="primary" data-act="review" data-id="${esc(k.id)}" data-s="confirmed">Fedele</button>
+      <button data-act="correctForm" data-id="${esc(k.id)}">Correggi il riassunto</button>
+      <button data-act="contest" data-id="${esc(k.id)}">Qualcuno non è d\'accordo</button>
+      <button class="danger" data-act="review" data-id="${esc(k.id)}" data-s="rejected">Non l\'ha detto</button>
       <select aria-label="Visibilità" data-change="visibility" data-id="${esc(k.id)}" ${reviewed ? '' : 'disabled title="Prima conferma o correggi"'}>${opt(Object.fromEntries(VISIBILITY.map((v) => [v, `Visibile: ${VISIBILITY_LABELS[v]}`])), k.visibility)}</select>
     </div>
     <div class="cform"></div>
@@ -582,6 +586,12 @@ function kCard(k, persons, ses, trs) {
 }
 ACT.kfilter = async (el) => { kFilter[el.dataset.k] = el.value || undefined; if (!el.value) delete kFilter[el.dataset.k]; await knowledge(); };
 ACT.review = async (el) => { await A.reviewKnowledge(el.dataset.id, { status: el.dataset.s }); toast(REVIEW_STATES[el.dataset.s]); await knowledge(); };
+// Bulk «faithful»: only unreviewed items whose literal quote was verified against the transcript; each logged separately.
+ACT.confirmAll = async () => {
+  const todo = (await A.snapshot()).knowledge.filter((k) => k.review.status === 'unreviewed' && k.quote && (!kFilter.person_id || k.person_id === kFilter.person_id));
+  for (const k of todo) await A.reviewKnowledge(k.id, { status: 'confirmed' });
+  toast(`${todo.length} elementi confermati`); await knowledge();
+};
 ACT.contest = async (el) => {
   const box = el.closest('.card').querySelector('.cform');
   box.innerHTML = `<form data-form="contest" data-id="${esc(el.dataset.id)}">${field('note', 'Chi contesta e perché (es. «il narratore, nella sessione 4, dice che era il 1952»)', '', 'text', 'required')}<p><button class="primary">Segna come contestato</button></p></form>`;
