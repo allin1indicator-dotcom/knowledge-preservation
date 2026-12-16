@@ -303,6 +303,75 @@ try {
   await page.evaluate(() => { location.hash += '/live'; });
   await page.waitForSelector('.livequestion'); await shot('ipad-live.png');
 
+
+  step('live: pick another open question; jumps are disabled while recording; side column on wide screens');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/live$/, '') + '/live'; });
+  await page.waitForSelector('.sugg .pick');
+  assert.equal(await page.locator('.sugg .pick').count(), 3);
+  assert.match(await page.locator('.sugg .pick').first().textContent(), /Prossima/);
+  const target = (await page.locator('.sugg .pick').nth(1).textContent()).trim();
+  const skippedBefore = await page.locator('.q.done').count();
+  await page.locator('.sugg .pick').nth(1).click();
+  await page.waitForFunction((t) => document.querySelector('.livequestion')?.textContent.trim() === t, target);
+  assert.equal(await page.locator('.q.done').count(), skippedBefore); // the question left behind is not marked skipped
+  await page.click('.actionbar [data-act=qRecStart]');
+  await page.waitForSelector('.actionbar [data-act=qRecStop]');
+  assert.equal(await page.locator('.sugg .pick').first().isDisabled(), true);
+  await page.click('.actionbar [data-act=qRecStop]');
+  await page.waitForSelector('text=Risposta salvata');
+  await page.setViewportSize({ width: 1194, height: 834 });
+  await page.waitForSelector('.sidecol');
+  assert.equal(await page.locator('.sidecol').isVisible(), true);
+  assert.equal(await page.locator('.sugg').first().isVisible(), false);
+  await shot('ipad-live-side.png');
+
+  step('top bar: Altro menu on phone, all voices on wide screens');
+  assert.equal(await page.locator('.top nav a.wide').first().isVisible(), true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.locator('.top nav a.wide').first().isVisible(), false);
+  await page.click('details.more summary');
+  await shot('phone-menu.png');
+  await page.click('details.more a[href="#guide"]');
+  await page.waitForSelector('#guide-path');
+  assert.equal(await page.locator('details.more').evaluate((d) => d.open), false);
+
+  step('consent screen: from the banner, saves a new version, returns; blocks and unblocks transcription');
+  await page.goto(`${BASE}#home`);
+  await page.fill('#f-name', 'Maria Bianchi');
+  await page.click('form[data-form=newPerson] button');
+  await page.waitForSelector('.nextbox >> text=Manca il consenso a registrare');
+  await page.click('.nextbox a');
+  await page.waitForSelector('form[data-form=consentGo]');
+  assert.equal(await page.locator('form[data-form=consentGo] .bigcheck').count(), 7);
+  await shot('phone-consent.png');
+  await page.check('form[data-form=consentGo] input[name=record_audio]');
+  await page.click('form[data-form=consentGo] .actionbar button');
+  await page.waitForSelector('.nextbox >> text=Nessuna sessione ancora'); // back on the person page
+  await page.click('[data-act=newSession]');
+  await page.waitForSelector('.nextbox >> text=Intervista da fare');
+  await page.evaluate(() => { location.hash += '/all'; });
+  await page.waitForSelector('text=Manca il consenso a trascrivere');
+  await page.click('p:has-text("consenso a trascrivere") a');
+  await page.waitForSelector('form[data-form=consentGo]');
+  await page.check('form[data-form=consentGo] input[name=transcribe]');
+  await page.click('form[data-form=consentGo] .actionbar button');
+  await page.waitForSelector('[data-act=recStart]'); // returned to the full session view
+  assert.equal(await page.locator('text=Manca il consenso a trascrivere').count(), 0);
+
+  step('delete a person: in the person page, behind a closed panel, backup tick and exact name');
+  await page.goto(`${BASE}#home`);
+  await page.click('a.card:has-text("Maria Bianchi")');
+  await page.waitForSelector('details:has-text("Azioni delicate")');
+  await page.locator('details:has-text("Azioni delicate") > summary').click();
+  await page.fill('form[data-form=deletePerson] input[name=confirm]', 'Maria Bianchi');
+  await page.click('form[data-form=deletePerson] button.danger');
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Spunta'));
+  await page.check('.dp-chk');
+  await page.click('form[data-form=deletePerson] button.danger');
+  await page.waitForSelector('h1:has-text("Persone")');
+  assert.equal(await page.locator('a.card:has-text("Maria Bianchi")').count(), 0);
+
   assert.deepEqual(errors.filter((e) => !/favicon/.test(e)), []);
   console.log('E2E OK');
 } catch (e) {

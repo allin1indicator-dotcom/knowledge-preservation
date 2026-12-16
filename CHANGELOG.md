@@ -1,6 +1,7 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
 
+- 2026-12-16: schermata Consenso dedicata (`#person/<id>/consent`, 7 interruttori, «Salva e continua» torna da dove vieni; tutti i link «Registralo ora» ci portano); barra in alto: su telefono «Altro ▾» (Archivio, Guida, Impostazioni); «Elimina persona» spostata in fondo alla scheda persona («Azioni delicate»: backup, casella, nome esatto); Intervista: 3 domande aperte da toccare (la prima «Prossima»), da 1000 px colonna laterale con la lista; salti disattivati durante la registrazione.
 - 2026-12-16: percorso guidato per la sessione: «Cosa fare ora» (un solo passo successivo, calcolato dallo stato: `app/js/nextstep.js`) in Persone, scheda persona e sessione; modalità «Intervista» (una domanda grande per volta, pulsanti fissi in basso, una colonna su telefono) e «Dopo l'intervista» (5 passi con stato fatto/da fare/bloccato); «Vista completa» invariata a `#session/<id>/all`.
 - 2026-12-16: campo «Nomi da riconoscere» nel profilo; il blocco per l'AI li elenca (con luogo di nascita, coniuge, luoghi) per correggere «all'Omagna» → «Lomagna». Whisper non accetta un suggerimento iniziale (binding WASM fisso).
 - 2026-12-16: aggiornamenti visibili: banner «Nuova versione disponibile · Aggiorna ora» quando l'app si aggiorna mentre è aperta, e numero di versione in fondo alla pagina (per confrontare cosa vedono due persone).

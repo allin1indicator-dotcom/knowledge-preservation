@@ -85,3 +85,22 @@ body:has(.actionbar) #toast{bottom:92px}
 .step .steptitle{flex:1}.step .badge{flex:none}
 .stepbody{padding:4px 14px 14px}
 @media (max-width:700px){h1{font-size:26px}.livequestion{font-size:24px}main{padding-left:12px;padding-right:12px}}
+
+/* Consent screen, top nav "Altro", live side column */
+.narrow{max-width:640px;margin:0 auto}
+.bigcheck{display:flex;gap:14px;align-items:flex-start;padding:14px;margin:10px 0;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
+.bigcheck input{width:28px;height:28px;flex:none;margin-top:2px}
+details.more{display:none;position:relative}
+details.more>summary{list-style:none;cursor:pointer;padding:8px 10px;border-radius:8px;min-height:44px;display:inline-flex;align-items:center}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>div{position:absolute;right:0;top:100%;z-index:6;background:var(--brand);border:1px solid rgba(255,255,255,.3);border-radius:10px;min-width:180px;padding:6px;display:flex;flex-direction:column}
+@media (max-width:700px){.top nav a.wide{display:none}details.more{display:block}}
+.pick{display:block;width:100%;text-align:left;margin:6px 0;min-height:48px;font-size:17px}
+.sugg h3{margin:16px 0 4px}
+.sidecol{display:none}
+@media (min-width:1000px){
+  main:has(.livegrid){max-width:1360px}
+  .livegrid{display:grid;grid-template-columns:2fr 1fr;gap:24px;align-items:start}
+  .sidecol{display:block;max-height:calc(100vh - 230px);overflow-y:auto}
+  .sugg,.allq{display:none}
+}
