@@ -6,7 +6,7 @@ import { parseTranscript, segmentsToVtt } from '../app/js/transcript.js';
 import { createZip, readZip } from '../app/js/zip.js';
 import { encryptBytes, decryptBytes } from '../app/js/crypto-box.js';
 import { buildPlan, suggestFollowUps, eventsLived } from '../app/js/interview.js';
-import { buildExtractionPrompt, parseJsonAnswer } from '../app/js/prompts.js';
+import { buildExtractionPrompt, buildCleanupPrompt, parseJsonAnswer } from '../app/js/prompts.js';
 import { sha256Hex, recordingFileName } from '../app/js/util.js';
 
 const ALL = { record_audio: true, transcribe: true, ai_processing: true, share_family: true };
@@ -221,6 +221,13 @@ test('follow-ups react to people, places, procedures, vagueness', () => {
   assert.match(text, /zio|Peppino/);
   assert.match(text, /Torino/);
   assert.match(suggestFollowUps('A quei tempi era diverso.').map((x) => x.text).join(), /esempio/);
+});
+
+test('cleanup prompt merges all transcripts of a session', () => {
+  const segs = parseTranscript(TRANSCRIPT).segments;
+  const p = buildCleanupPrompt({ person: { name: 'G' }, transcripts: [{ segments: segs }, { segments: segs }] });
+  assert.match(p, /Registrazione 1 ---/); assert.match(p, /Registrazione 2 ---/);
+  assert.match(p, /\[s2 00:00:09\] NAR: Sono nato/); assert.match(p, /\[\?\]/);
 });
 
 test('prompt and answer parsing', () => {

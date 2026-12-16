@@ -3,7 +3,7 @@ import { Archive, ConsentError } from './archive.js';
 import { IDBStore, MemoryStore } from './store.js';
 import { KNOWLEDGE_TYPES, NATURES, REVIEW_STATES, VISIBILITY, VISIBILITY_LABELS, CONSENT_SCOPES } from './schema.js';
 import { AREAS, buildPlan, suggestFollowUps, SESSION_SEQUENCE } from './interview.js';
-import { buildExtractionPrompt, buildQuestionPrompt, parseJsonAnswer, fmtTime } from './prompts.js';
+import { buildExtractionPrompt, buildCleanupPrompt, buildQuestionPrompt, parseJsonAnswer, fmtTime } from './prompts.js';
 import { parseTranscript } from './transcript.js';
 import { byPerson } from './search.js';
 import { canRecord, Recorder } from './recorder.js';
@@ -380,6 +380,7 @@ async function session(id) {
     <p class="small${asrError ? ' b-bad' : ''}" id="asrstat" role="status">${asrError || (todo.length ? '' : 'Tutte le registrazioni hanno già una trascrizione.')}</p></div>`;
   })()}
   <div class="card">
+    ${trs.length ? `<p class="row"><button data-act="cleanPrompt" data-id="${esc(id)}">Copia tutto per l'AI (testo unico da correggere)</button></p>` : ''}
     ${trs.map((t) => transcriptBlock(t, recs)).join('')}
     <form data-form="addTranscript" data-id="${esc(id)}">
       <h3>Aggiungi trascrizione</h3>
@@ -641,6 +642,14 @@ ACT.exPrompt = async (el) => {
   const text = buildExtractionPrompt({ person: p, session: s, segments: t.segments });
   const pre = document.getElementById(`exprompt-${t.id}`); pre.hidden = false; pre.textContent = text;
   await copy(text);
+};
+ACT.cleanPrompt = async (el) => {
+  const s = await A.mustGet('sessions', el.dataset.id);
+  const p = await A.mustGet('persons', s.person_id);
+  await A.requireConsent(p.id, 'ai_processing');
+  const snap = await A.snapshot();
+  const trs = snap.transcripts.filter((t) => t.session_id === s.id);
+  await copy(buildCleanupPrompt({ person: p, session: s, transcripts: trs }));
 };
 ACT.exImport = async (el) => {
   const res = await A.importExtraction(el.dataset.id, document.getElementById(`exans-${el.dataset.id}`).value);
