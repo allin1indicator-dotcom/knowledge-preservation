@@ -101,6 +101,23 @@ try {
   await page.click('form[data-form=addTranscript] button.primary');
   await page.waitForSelector('text=3 segmenti');
 
+  step('delete a transcript: three deliberate steps, audio stays');
+  await page.selectOption('#f-rec', { index: 1 });
+  await page.fill('#ttext', '[00:00:00] NAR: Prova da eliminare.');
+  await page.click('form[data-form=addTranscript] button.primary');
+  await page.waitForSelector('text=1 segmenti');
+  const det = page.locator('details.q').filter({ hasText: '1 segmenti' });
+  await det.locator('summary').click();
+  await det.locator('[data-act=delTrStart]').click();
+  assert.equal(await det.locator('.dt-go').isDisabled(), true);
+  await det.locator('.dt-chk').check();
+  assert.equal(await det.locator('.dt-go').isDisabled(), true); // still needs the word
+  await det.locator('.dt-txt').fill('ELIMINA');
+  await det.locator('.dt-go').click();
+  await page.waitForSelector('text=audio è intatto');
+  assert.equal(await page.locator('text=1 segmenti').count(), 0);
+  assert.equal(await page.locator('audio').count(), 3);
+
   step('correct a segment');
   await page.locator('details.q summary').first().click();
   await page.locator('[data-act=editSeg]').nth(1).click();

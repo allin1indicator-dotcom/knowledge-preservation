@@ -3,6 +3,7 @@
 export const WHISPER_MODELS = {
   'Xenova/whisper-small': 'Migliore (small, ~250 MB al primo uso)',
   'Xenova/whisper-base': 'Veloce (base, ~80 MB al primo uso)',
+  'Xenova/whisper-tiny': 'Leggerissimo (tiny, ~40 MB: per provare se l\'iPad regge)',
 };
 export const SAMPLE_RATE = 16000;
 

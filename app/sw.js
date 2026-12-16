@@ -1,6 +1,6 @@
 // Offline app shell: interviews often happen without a connection.
 // Bump VERSION when app files change. Data lives in IndexedDB, never in this cache.
-const VERSION = 'kp-v11';
+const VERSION = 'kp-v12';
 const SHELL = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icon.svg',
   './js/ui.js', './js/archive.js', './js/store.js', './js/schema.js', './js/util.js', './js/prompts.js', './js/transcript.js',
   './js/zip.js', './js/search.js', './js/interview.js', './js/recorder.js', './js/asr.js', './js/asr-worker.js', './js/book.js', './js/crypto-box.js', './js/ai.js', './js/data/question-bank.js'];

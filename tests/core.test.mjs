@@ -276,3 +276,16 @@ test('asr: empty or near-empty audio is refused before reaching the model', asyn
   assert.equal(isAudible(new Float32Array(100).fill(0.1)), false); // too short
   assert.equal(isAudible(new Float32Array(16000).fill(0.1)), true);
 });
+
+test('deleting a transcript keeps the audio, is audited, and is refused while knowledge depends on it', async () => {
+  const { a, rec, t, s } = await withTranscript();
+  await a.importExtraction(t.id, EXTRACTION);
+  await assert.rejects(a.deleteTranscript(t.id), /elementi di conoscenza collegati/);
+  const t2 = await a.addTranscript(s.id, { segments: [{ text: 'prova' }], source: 'local:whisper-base' });
+  await a.deleteTranscript(t2.id, 'rifare');
+  assert.equal((await a.snapshot()).transcripts.some((x) => x.id === t2.id), false);
+  assert.ok((await a.snapshot()).recordings.some((r) => r.id === rec.id), 'audio untouched');
+  const log = (await a.snapshot()).audit.find((x) => x.action === 'transcript.deleted');
+  assert.equal(log.details.segments, 1);
+  assert.equal(JSON.stringify(log).includes('prova'), false, 'no content in the audit');
+});

@@ -33,6 +33,8 @@ Regole: `quote` è solo testo trovato letteralmente nei segmenti citati (altrime
 `id, person_id, text, area, source (manual|ai|followup|bank), template_id, status (open|asked|skipped), asked_session_id, created_at`
 
 ## audit
+Azioni di cancellazione registrate senza contenuti: `knowledge.deleted`, `recording.deleted`, `transcript.deleted`, `person.deleted`.
+
 `id, at, actor, action, entity, entity_id, details{}` — mai contenuti delle testimonianze nei dettagli delle cancellazioni.
 
 ## manifest.json
