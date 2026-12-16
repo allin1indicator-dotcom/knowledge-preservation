@@ -17,11 +17,12 @@
 - Prova di 30 secondi e riascolto.
 
 ## Nome del file
-Formato: `AAAA-MM-GG_cognome-nome_sNN_pNN.estensione`
+Formato: `AAAA-MM-GG_cognome-nome_sNN_pNN[_qDOMANDA].estensione`
 - `AAAA-MM-GG` data della sessione
 - `cognome-nome` del narratore, minuscolo, senza accenti né spazi
 - `sNN` numero di sessione (s01, s02…)
 - `pNN` parte, se la registrazione è divisa (p01, p02…)
+- `qDOMANDA` (facoltativo) identificativo della domanda a cui risponde la registrazione, aggiunto dall'app (es. `_qessential-3`)
 
 Esempio: `2026-12-15_rossi-giuseppe_s01_p01.m4a`
 

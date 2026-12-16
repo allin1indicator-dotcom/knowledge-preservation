@@ -352,3 +352,7 @@ test('recordings: part numbers stay unique after a delete; AI exclusion; deletin
   const r3 = await a.addRecording(s.id, blob(3));
   assert.equal(r3.part, 3); // r2 keeps part 2: no collision
 });
+
+test('recording file name carries the question when there is one', () => {
+  assert.equal(recordingFileName({ date: '2026-01-02', personName: 'Maria Bianchi', sessionNumber: 1, part: 3, ext: 'm4a', questionId: 'essential.3' }), '2026-01-02_bianchi-maria_s01_p03_qessential-3.m4a');
+});

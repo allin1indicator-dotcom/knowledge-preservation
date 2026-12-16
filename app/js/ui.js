@@ -326,7 +326,15 @@ async function session(id) {
   const asked = s.asked || {};
   const closing = plan.closing;
   const activeQ = recorder?.questionId || [...planned, ...extra].find((q) => !asked[q.id])?.id;
-  const qRow = (q, kind) => `<div class="q row ${asked[q.id] ? 'done' : ''}${q.id === activeQ ? ' active' : ''}" style="justify-content:space-between"><span>${esc(q.text)}</span><span class="row">${asked[q.id] ? `<span class="badge">${asked[q.id] === 'asked' ? 'fatta' : 'saltata'}</span>` : `<button class="primary" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" ${canRecord() && consent.record_audio ? '' : 'disabled'}>● Rispondi</button><button class="mini" data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="asked">Fatta</button><button class="mini" data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="skipped">Salta</button>`}</span></div>`;
+  const answersOf = (qid) => recs.filter((r) => r.question_id === qid).sort((x, y) => (x.part || 0) - (y.part || 0));
+  // Every answer stays: a new take never overwrites the previous one. The transcript preview shows at a glance where an answer was given.
+  const qAnswers = (q) => answersOf(q.id).map((r, i) => {
+    const tr = trs.find((t) => t.recording_id === r.id);
+    const txt = tr ? tr.segments.map((x) => x.text).join(' ').trim() : '';
+    return `<div class="small muted" style="margin:0 0 8px 14px">${i === 0 ? 'Risposta' : `Versione ${i + 1}`} · ${r.duration ? fmtTime(r.duration) : '—'} · ${esc(r.filename)}${r.ai_excluded ? ' · <b>prova</b>' : ''}<br>${txt ? `«${esc(txt.length > 160 ? txt.slice(0, 160) + '…' : txt)}»` : 'Senza trascrizione (usa «Trascrivi tutto»)'}</div>`;
+  }).join('');
+  const qRow = (q, kind) => `<div>${qRowMain(q, kind)}${qAnswers(q)}</div>`;
+  const qRowMain = (q, kind) => `<div class="q row ${asked[q.id] ? 'done' : ''}${q.id === activeQ ? ' active' : ''}" style="justify-content:space-between"><span>${esc(q.text)}</span><span class="row">${asked[q.id] ? `<span class="badge">${asked[q.id] === 'asked' ? 'fatta' : 'saltata'}</span>${answersOf(q.id).length ? `<button class="mini" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" ${canRecord() && consent.record_audio ? '' : 'disabled'}>● ${answersOf(q.id).length === 1 ? 'Seconda versione' : 'Altra versione'}</button>` : `<button class="mini" data-act="askReopen" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}">Riapri</button>`}` : `<button class="primary" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" ${canRecord() && consent.record_audio ? '' : 'disabled'}>● Rispondi</button><button class="mini" data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="asked">Fatta</button><button class="mini" data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="skipped">Salta</button>`}</span></div>`;
   app.innerHTML = `
   <p class="small"><a href="#person/${esc(p.id)}">← ${esc(p.name)}</a></p>
   <h1>Sessione ${s.number}: ${esc(s.title)}</h1>
@@ -506,6 +514,12 @@ ACT.ask = async (el) => {
   if (el.dataset.kind === 'extra') await A.markQuestion(el.dataset.q, el.dataset.s, s.id);
   else await A.updateSession(s.id, { asked: { ...(s.asked || {}), [el.dataset.q]: el.dataset.s } });
   await A.updateSession(s.id, { live_notes: document.getElementById('livenotes').value });
+  await rerender();
+};
+ACT.askReopen = async (el) => {
+  const s = await A.mustGet('sessions', el.dataset.id);
+  if (el.dataset.kind === 'extra') await A.markQuestion(el.dataset.q, 'open', null);
+  else { const asked = { ...(s.asked || {}) }; delete asked[el.dataset.q]; await A.updateSession(s.id, { asked }); }
   await rerender();
 };
 ACT.saveNotes = async (el) => { await A.updateSession(el.dataset.id, { live_notes: document.getElementById('livenotes').value }); toast('Appunti salvati'); };

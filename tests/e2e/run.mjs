@@ -97,6 +97,7 @@ try {
   await page.click(`[data-act=qRecStop][data-q="${qid}"]`);
   await page.waitForSelector('text=risposta a «');
   await page.waitForSelector('text=Risposta salvata');
+  await page.waitForSelector('text=Seconda versione'); // an answered question can be answered again, never overwritten
   assert.equal(await page.locator('audio').count(), 3);
 
   step('transcript');

@@ -114,7 +114,7 @@ export class Archive {
     const r = {
       id: uid('r_'), session_id, person_id: session.person_id, part: n, source, original_name, mime: blob.type || 'application/octet-stream',
       size: blob.size, sha256, duration, question_id, created_at: nowIso(), added_by: this.actor,
-      filename: recordingFileName({ date: session.date, personName: person.name, sessionNumber: session.number, part: n, ext }),
+      filename: recordingFileName({ date: session.date, personName: person.name, sessionNumber: session.number, part: n, ext, questionId: question_id || '' }),
     };
     await this.s.putBlob(r.id, blob);
     await this.s.put('recordings', r);

@@ -11,12 +11,12 @@ export async function sha256Hex(data) {
 export const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 export const slug = (s) => fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-// Recording file name convention (kit/05): AAAA-MM-GG_cognome-nome_sNN_pNN.ext
-export function recordingFileName({ date, personName, sessionNumber, part = 1, ext = 'm4a' }) {
+// Recording file name convention (kit/05): AAAA-MM-GG_cognome-nome_sNN_pNN[_qDOMANDA].ext (_q only when the answer belongs to a question)
+export function recordingFileName({ date, personName, sessionNumber, part = 1, ext = 'm4a', questionId = '' }) {
   const parts = String(personName || 'sconosciuto').trim().split(/\s+/);
   const who = parts.length > 1 ? `${parts.slice(-1)[0]} ${parts.slice(0, -1).join(' ')}` : parts[0];
   const pad = (n) => String(n).padStart(2, '0');
-  return `${date}_${slug(who)}_s${pad(sessionNumber || 1)}_p${pad(part)}.${ext}`;
+  return `${date}_${slug(who)}_s${pad(sessionNumber || 1)}_p${pad(part)}${questionId ? `_q${slug(questionId).slice(0, 24)}` : ''}.${ext}`;
 }
 
 export const extFromMime = (mime = '') => (/mp4|m4a|aac/.test(mime) ? 'm4a' : /webm/.test(mime) ? 'webm' : /ogg/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : /mpeg|mp3/.test(mime) ? 'mp3' : 'bin');
