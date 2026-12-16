@@ -258,15 +258,9 @@ test('book: thematic chapters from reviewed knowledge only; family copy needs sh
   assert.match(bookBody(fam), /Idea &lt;C&gt;/);
 });
 
-test('asr helpers: quiet-point windows and segment conversion', async () => {
-  const { splitWindows, chunksToSegments } = await import('../app/js/asr.js');
-  const sr = 16000; const s = new Float32Array(sr * 400).fill(0.5);
-  for (let i = Math.floor(181.5 * sr); i < Math.floor(181.7 * sr); i++) s[i] = 0;
-  const w = splitWindows(s);
-  assert.equal(w.length, 2);
-  assert.ok(Math.abs(w[0].end / sr - 181.6) < 0.2, 'cut inside the silence');
-  assert.equal(w[1].end, s.length);
-  assert.deepEqual(chunksToSegments([{ timestamp: [0, 2.5], text: ' Ciao ' }, { timestamp: [3, null], text: ' ' }], 180), [{ start: 180, end: 182.5, speaker: '', text: 'Ciao' }]);
+test('asr helpers: library segments become archive segments', async () => {
+  const { toSegments } = await import('../app/js/asr.js');
+  assert.deepEqual(toSegments([{ timeStart: 180000, timeEnd: 182500, text: ' Ciao ' }, { timeStart: 183000, timeEnd: 184000, text: ' ' }]), [{ start: 180, end: 182.5, speaker: '', text: 'Ciao' }]);
 });
 
 test('asr: empty or near-empty audio is refused before reaching the model', async () => {
