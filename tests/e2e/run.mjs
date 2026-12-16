@@ -58,10 +58,13 @@ try {
   await page.waitForSelector('h1:has-text("Sessione 1")');
   await page.locator('[data-act=ask][data-s=asked]').first().click();
   await page.waitForSelector('.q.done');
+  assert.equal(await page.isVisible('#livenotes'), false); // dock collapsed: closing and notes live in the bottom bar
+  await page.click('[data-act=dockToggle]');
   await page.fill('#livenotes', 'Mio zio Peppino lavorava a Torino. Prima si metteva il mosto nella botte.');
   await page.click('[data-act=followups]');
   await page.waitForSelector('#fups >> text=passo per passo');
   await page.locator('[data-act=keepFollowup]').first().click();
+  await page.click('[data-act=dockToggle]'); // collapse the dock again
 
   step('record with microphone');
   await page.click('[data-act=recStart]');
@@ -82,7 +85,7 @@ try {
   await row.locator('[data-act=qRecStart]').click();
   await page.waitForSelector(`[data-act=qRecStop][data-q="${qid}"]`);
   await page.waitForTimeout(2000);
-  await page.locator('[data-act=ask][data-s=skipped]').last().click(); // forces a re-render mid-recording
+  await page.locator('[data-act=ask][data-s=skipped]').nth(1).click(); // forces a re-render mid-recording
   await page.waitForSelector(`[data-act=qRecStop][data-q="${qid}"]`);
   await page.click(`[data-act=qRecStop][data-q="${qid}"]`);
   await page.waitForSelector('text=risposta a «');

@@ -51,7 +51,16 @@ button.mini{min-height:36px;padding:4px 10px;font-size:14px;color:var(--muted)}
 @media (min-width:1000px){
   main:has(.split){max-width:1360px}
   .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
-  .split>.col{max-height:calc(100vh - 170px);overflow-y:auto;padding-right:6px}
+  .split>.col{max-height:calc(100vh - 230px);overflow-y:auto;padding-right:6px}
   .split h2:first-child{margin-top:0}
 }
 @media print{.top,.statusbar{display:none}}
+
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:4;background:var(--card);border-top:2px solid var(--brand);box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+.dockbar{display:flex;justify-content:space-between;width:100%;border:0;border-radius:0;background:var(--brand);color:#fff;min-height:52px;font-size:16px}
+.dockbody{display:none;max-height:52vh;overflow-y:auto;padding:8px 16px 16px}
+.dock.open .dockbody{display:block}
+.dockbody .col2{display:grid;grid-template-columns:1fr;gap:16px}
+@media (min-width:1000px){.dockbody .col2{grid-template-columns:1fr 1fr}}
+main:has(.dock){padding-bottom:80px}
+#toast{bottom:76px}
