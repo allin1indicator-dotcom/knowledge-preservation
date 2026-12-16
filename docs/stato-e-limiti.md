@@ -34,3 +34,8 @@
 2. **Fase 2, prodotto personale:** backup verso il cloud dell'utente (E1), trascrizione locale nel browser, «versione diversa» nell'interfaccia (`relateKnowledge` già nel servizio), servizio assistito a pagamento per 10 famiglie o enti (E5).
 3. **Fase 3, patrimonio condiviso:** licenze e revocabilità (E2), terze persone (E3), DPIA (E4), backend con account e ruoli, contributi volontari.
 4. **Fase 4–5:** servizi premium, B2B, grafo delle conoscenze tra testimonianze, ricerca semantica e risposte con citazione obbligatoria.
+
+## Prossimo passo
+1. Prova su iPad di 2 minuti (registra, importa da Memo Vocali, esporta nel cloud) e diagnosi dell'importazione audio.
+2. Registrazione per singola domanda con salvataggio nel cloud dell'utente (in valutazione).
+3. Prima intervista vera.
