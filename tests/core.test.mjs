@@ -226,6 +226,9 @@ test('follow-ups react to people, places, procedures, vagueness', () => {
 test('cleanup prompt merges all transcripts of a session', () => {
   const segs = parseTranscript(TRANSCRIPT).segments;
   const p = buildCleanupPrompt({ person: { name: 'G' }, transcripts: [{ segments: segs }, { segments: segs }] });
+  const n = buildCleanupPrompt({ person: { name: 'G', birthplace: 'Lomagna', known_names: ['Nara', 'Kira'] }, transcripts: [{ segments: segs }] });
+  assert.match(n, /NOMI NOTI[^\n]*\nLomagna, Nara, Kira/);
+  assert.doesNotMatch(p, /NOMI NOTI \(/);
   assert.match(p, /Registrazione 1 ---/); assert.match(p, /Registrazione 2 ---/);
   assert.match(p, /\[s2 00:00:09\] NAR: Sono nato/); assert.match(p, /\[\?\]/);
 });

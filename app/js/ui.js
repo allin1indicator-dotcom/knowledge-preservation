@@ -212,6 +212,7 @@ async function person(id) {
     ${field('name', 'Nome e cognome', p.name, 'text', 'required')}
     <div class="grid">${field('birth_year', 'Anno di nascita', p.birth_year, 'number')}${field('birthplace', 'Luogo di nascita', p.birthplace)}${field('country', 'Paese (sigla)', p.country || 'IT')}</div>
     ${field('places', 'Luoghi dove ha vissuto (separati da virgola)', list(p.places).join(', '))}
+    ${field('known_names', 'Nomi da riconoscere nelle trascrizioni: familiari, animali, paesi, soprannomi (separati da virgola)', list(p.known_names).join(', '))}
     ${field('professions', 'Lavori e mestieri', list(p.professions).join(', '))}
     ${field('skills', 'Saperi pratici (es. fare il vino, cucire, potare)', list(p.skills).join(', '))}
     <div class="grid">${field('spouse_name', 'Coniuge o compagno/a', p.spouse_name)}${field('interests', 'Interessi e passioni', p.interests)}</div>
@@ -250,7 +251,7 @@ FORM.profile = async (f, d) => {
   const bool = ['has_children', 'has_grandchildren', 'military', 'emigrated', 'business'];
   const patch = {
     name: d.name, birth_year: d.birth_year ? Number(d.birth_year) : null, birthplace: d.birthplace, country: (d.country || 'IT').toUpperCase(),
-    places: list(d.places), professions: list(d.professions), skills: list(d.skills), spouse_name: d.spouse_name, interests: d.interests,
+    places: list(d.places), known_names: list(d.known_names), professions: list(d.professions), skills: list(d.skills), spouse_name: d.spouse_name, interests: d.interests,
     bio_context: d.bio_context, avoid_topics: d.avoid_topics,
     avoid_areas: AREAS.map((a) => a.id).filter((x) => d[`avoid_${x}`]),
     ...Object.fromEntries(bool.map((b) => [b, !!d[b]])),

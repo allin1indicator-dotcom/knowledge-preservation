@@ -38,6 +38,7 @@ Regole:
 - Correggi parole palesemente errate, punteggiatura e frasi spezzate tra un segmento e l'altro; unisci i segmenti in paragrafi.
 - Non aggiungere fatti, nomi, date o dettagli che non si possono dedurre dal testo. Non abbellire, non riassumere, non ammorbidire opinioni.
 - Mantieni la voce del narratore (prima persona, forme colloquiali e dialettali comprensibili).
+- Se è presente l'elenco NOMI NOTI, usa quella grafia esatta quando una parola della bozza gli somiglia nel suono (es. «all'Omagna» → «a Lomagna»); non inserire nomi che il narratore non dice.
 - Dove non sei sicuro (nomi propri, parole ambigue), scrivi la tua ipotesi seguita da [?].
 - A inizio di ogni paragrafo scrivi tra parentesi quadre gli id dei segmenti che contiene (es. [s1-s4]) per poter risalire all'audio.
 Rispondi con: 1) TESTO CORRETTO; 2) elenco DUBBI (parola della bozza → ipotesi → perché); 3) elenco NOMI E LUOGHI da far verificare al narratore.`;
@@ -47,8 +48,9 @@ export function buildCleanupPrompt({ person, session, transcripts }) {
     `Narratore: ${person?.name || 'sconosciuto'}${person?.birth_year ? `, nato nel ${person.birth_year}` : ''}${person?.birthplace ? ` a ${person.birthplace}` : ''}.`,
     session?.date ? `Sessione del ${session.date}${session?.title ? `: ${session.title}` : ''}.` : '',
   ].filter(Boolean).join('\n');
+  const names = [...new Set([person?.birthplace, person?.spouse_name, ...(person?.places || []), ...(person?.known_names || [])].map((x) => String(x || '').trim()).filter(Boolean))];
   const body = transcripts.map((t, i) => `--- Registrazione ${i + 1} ---\n${segmentsToText(t.segments)}`).join('\n\n');
-  return `${CLEANUP_RULES}\n\nCONTESTO\n${ctx}\n\nBOZZA (id segmento, tempo, parlante, testo)\n${body}`;
+  return `${CLEANUP_RULES}\n\nCONTESTO\n${ctx}${names.length ? `\n\nNOMI NOTI (grafia corretta)\n${names.join(', ')}` : ''}\n\nBOZZA (id segmento, tempo, parlante, testo)\n${body}`;
 }
 
 export const QUESTION_RULES = `Sei un esperto di storia orale. Prepara domande per la prossima intervista.

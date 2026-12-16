@@ -1,6 +1,7 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
 
+- 2026-12-16: campo «Nomi da riconoscere» nel profilo; il blocco per l'AI li elenca (con luogo di nascita, coniuge, luoghi) per correggere «all'Omagna» → «Lomagna». Whisper non accetta un suggerimento iniziale (binding WASM fisso).
 - 2026-12-16: «Copia tutto per l'AI»: testo unico di tutte le trascrizioni della sessione con le regole di correzione (secondo il senso, dubbi con [?]).
 - 2026-12-16: modello predefinito small (provato su iPad: leggibile, errori su nomi e dialetto; base troppo debole).
 - 2026-12-16: Whisper: aggiunto il modello tiny (~40 MB) per capire se il blocco dipende dalla memoria.
