@@ -81,10 +81,24 @@ const badgeReview = (r) => `<span class="badge ${r === 'confirmed' || r === 'cor
 // ---------- routing ----------
 const views = { home, person, session, knowledge, book: bookView, search: searchView, archive: archiveView, settings: settingsView, guide };
 let current = '';
+// Backup banner: honest about what it knows (last full export vs changes made after it).
+async function updateStatus() {
+  const box = document.getElementById('status'); if (!box) return;
+  const snap = await A.snapshot();
+  if (!snap.persons.length) { box.hidden = true; return; }
+  const last = Number(localStorage.getItem('kp.lastExport')) || 0;
+  const changed = last && snap.audit.some((a) => a.at > new Date(last).toISOString() && !/^archive\.(exported|imported)$/.test(a.action));
+  const d = new Date(last); const day = new Date().toDateString() === d.toDateString() ? 'oggi' : new Date(Date.now() - 864e5).toDateString() === d.toDateString() ? 'ieri' : d.toLocaleDateString('it');
+  const when = `${day}, ${d.toLocaleTimeString('it', { hour: '2-digit', minute: '2-digit' })}`;
+  const [cls, text] = !last ? ['bad', 'Nessun backup: i dati sono solo su questo dispositivo'] : changed ? ['warn', `Modifiche dopo l'ultimo backup • Ultimo salvataggio: ${when}`] : ['ok', `Backup aggiornato • Ultimo salvataggio: ${when}`];
+  box.hidden = false; box.className = `statusbar ${cls}`;
+  box.innerHTML = `<span class="dot" aria-hidden="true"></span><span>${esc(text)}</span>${cls === 'ok' ? '' : '<a href="#archive">Esporta ora</a>'}`;
+}
 async function route() {
   const [view, id] = (location.hash.slice(1) || 'home').split('/');
   current = view;
   document.querySelectorAll('.top nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#${view}`));
+  updateStatus().catch(() => {});
   try { await (views[view] || home)(id ? decodeURIComponent(id) : null); } catch (e) { console.error(e); app.innerHTML = `<div class="card warnbox"><p>Errore: ${esc(e.message)}</p></div>`; }
 }
 const rerender = async () => { await route(); restoreRecUI(); };
@@ -113,12 +127,9 @@ app.addEventListener('change', async (e) => {
 // ---------- home ----------
 async function home() {
   const snap = await A.snapshot();
-  const last = localStorage.getItem('kp.lastExport');
-  const stale = !last || Date.now() - Number(last) > 7 * 864e5;
   app.innerHTML = `
   <h1>Persone</h1>
   ${persistent ? '' : '<div class="card warnbox">Questo browser non permette di salvare i dati: ciò che inserisci andrà perso alla chiusura. Usa Safari o Chrome normali (non in modalità privata).</div>'}
-  ${stale && snap.persons.length ? `<div class="card notice">I dati sono solo su questo dispositivo. <a href="#archive">Esporta l'archivio</a> e salvalo in un secondo posto (ultima copia: ${last ? new Date(Number(last)).toLocaleDateString('it') : 'mai'}).</div>` : ''}
   <div class="grid">
     ${snap.persons.map((p) => {
       const ses = snap.sessions.filter((s) => s.person_id === p.id).length;
@@ -310,7 +321,8 @@ async function session(id) {
   const extra = snap.questions.filter((q) => q.person_id === p.id && q.status === 'open');
   const asked = s.asked || {};
   const closing = plan.closing;
-  const qRow = (q, kind) => `<div class="q row ${asked[q.id] ? 'done' : ''}" style="justify-content:space-between"><span>${esc(q.text)}</span><span class="row">${asked[q.id] ? `<span class="badge">${asked[q.id] === 'asked' ? 'fatta' : 'saltata'}</span>` : `<button class="primary" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" ${canRecord() && consent.record_audio ? '' : 'disabled'}>● Rispondi</button><button data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="asked">Fatta</button><button data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="skipped">Salta</button>`}</span></div>`;
+  const activeQ = recorder?.questionId || [...planned, ...extra].find((q) => !asked[q.id])?.id;
+  const qRow = (q, kind) => `<div class="q row ${asked[q.id] ? 'done' : ''}${q.id === activeQ ? ' active' : ''}" style="justify-content:space-between"><span>${esc(q.text)}</span><span class="row">${asked[q.id] ? `<span class="badge">${asked[q.id] === 'asked' ? 'fatta' : 'saltata'}</span>` : `<button class="primary" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" ${canRecord() && consent.record_audio ? '' : 'disabled'}>● Rispondi</button><button class="mini" data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="asked">Fatta</button><button class="mini" data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="skipped">Salta</button>`}</span></div>`;
   app.innerHTML = `
   <p class="small"><a href="#person/${esc(p.id)}">← ${esc(p.name)}</a></p>
   <h1>Sessione ${s.number}: ${esc(s.title)}</h1>
@@ -323,6 +335,7 @@ async function session(id) {
     <p><button class="primary">Salva</button></p>
   </form></details>
 
+  <div class="split"><div class="col">
   <h2>1. Intervista</h2>
   <div class="card">
     <details><summary><b>Prima di iniziare</b></summary><ul class="small">
@@ -342,7 +355,7 @@ async function session(id) {
     <p class="row"><button data-act="followups" data-id="${esc(id)}">Suggerisci approfondimenti</button><button data-act="saveNotes" data-id="${esc(id)}">Salva appunti</button></p>
     <div id="fups"></div>
   </div>
-
+  </div><div class="col">
   <h2>2. Registrazione</h2>
   <div class="card ${consent.record_audio ? '' : 'warnbox'}">
     ${consent.record_audio ? '' : `<p><b>Manca il consenso a registrare.</b> <a href="#person/${esc(p.id)}">Registralo nella scheda della persona</a>.</p>`}
@@ -352,7 +365,7 @@ async function session(id) {
     <input id="audiofile" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.webm" multiple data-change="importAudio" data-id="${esc(id)}" ${consent.record_audio ? '' : 'disabled'}>
     ${consent.record_audio ? '' : '<p class="small muted">Importazione bloccata: manca il consenso a registrare (vedi sopra).</p>'}
     <div id="importres" class="small" role="status"></div>
-    ${(await Promise.all(recs.map(async (r) => `<div class="q"><b>${esc(r.filename)}</b> <span class="muted small">${kb(r.size)}${r.duration ? ` · ${fmtTime(r.duration)}` : ''} · ${r.source === 'recorded' ? 'registrato nell\'app' : `importato da «${esc(r.original_name)}»`}${r.question_id ? ` · risposta a «${esc(qText(r.question_id, planned, extra, closing))}»` : ''} · SHA-256 ${esc(r.sha256.slice(0, 12))}…</span>
+    ${(await Promise.all(recs.map(async (r) => `<div class="q"><b>${esc(r.filename)}</b> <span class="muted small">${kb(r.size)}${r.duration ? ` • ${fmtTime(r.duration)}` : ''} • ${r.source === 'recorded' ? 'registrato nell\'app' : `importato da «${esc(r.original_name)}»`}${r.question_id ? ` · risposta a «${esc(qText(r.question_id, planned, extra, closing))}»` : ''} <span class="badge">SHA-256 ${esc(r.sha256.slice(0, 12))}…</span></span>
       ${r.audio_missing ? '<p class="muted">Audio non presente in questo archivio.</p>' : `<audio controls preload="none" src="${await blobUrl(r.id)}" style="width:100%"></audio>`}
       <p class="row"><button data-act="verify" data-id="${esc(r.id)}">Verifica integrità</button><button data-act="shareRec" data-id="${esc(r.id)}">Salva nel cloud</button><button data-act="dlRec" data-id="${esc(r.id)}">Scarica originale</button>${settings.openaiKey && consent.transcribe && consent.ai_processing ? `<button data-act="transcribeApi" data-id="${esc(r.id)}">Trascrivi con OpenAI</button>` : ''}</p></div>`))).join('')}
   </div>
@@ -365,14 +378,14 @@ async function session(id) {
       ${!consent.transcribe ? '<p class="warnbox card">Manca il consenso a trascrivere.</p>' : ''}
       <label for="f-rec">Registrazione di riferimento</label><select id="f-rec" name="recording_id"><option value="">(nessuna)</option>${recs.map((r) => `<option value="${esc(r.id)}">${esc(r.filename)}</option>`).join('')}</select>
       <label for="tfile">File di testo (.txt, .vtt, .srt) oppure incolla sotto</label><input id="tfile" type="file" accept=".txt,.vtt,.srt,text/*" data-change="loadTranscriptFile">
-      ${area('text', 'Testo (formato consigliato: [00:00:09] NAR: …)', '', 'id="ttext" style="min-height:160px"')}
+      ${area('text', 'Testo (formato consigliato: [00:00:09] NAR: …)', '', 'id="ttext" style="min-height:160px" placeholder="[00:00:09] NAR: ..."')}
       <p><button class="primary" ${consent.transcribe ? '' : 'disabled'}>Salva trascrizione</button></p>
     </form>
   </div>
 
   <h2>4. Estrazione della conoscenza</h2>
   <div class="card">
-    ${trs.length ? trs.map((t) => `<div class="q"><b>Trascrizione ${esc(t.id.slice(-6))}</b> (${t.segments.length} segmenti)
+    ${trs.length ? trs.map((t) => `<div class="q"><b>Trascrizione ${esc(t.id.slice(-6))}</b> (${t.segments.length} segmenti)${snap.knowledge.some((k) => k.transcript_id === t.id) ? '' : '<p class="muted small">Nessuna conoscenza estratta per questa registrazione.</p>'}
       <p class="row"><button data-act="exPrompt" data-id="${esc(t.id)}">Prepara richiesta per Claude e copia</button>${settings.anthropicKey ? `<button data-act="exApi" data-id="${esc(t.id)}">Estrai con Claude (API)</button>` : ''}</p>
       <pre id="exprompt-${esc(t.id)}" hidden></pre>
       ${area(`ans-${t.id}`, 'Incolla qui la risposta di Claude (JSON)', '', `id="exans-${esc(t.id)}"`)}
@@ -388,7 +401,8 @@ async function session(id) {
         <p><button class="primary">Aggiungi</button></p>
       </form></details>
     <p><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza estratta →</a></p>
-  </div>`;
+  </div>
+  </div></div>`;
 }
 
 function transcriptBlock(t, recs) {
