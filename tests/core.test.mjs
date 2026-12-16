@@ -283,3 +283,12 @@ test('deleting a transcript keeps the audio, is audited, and is refused while kn
   assert.equal(log.details.segments, 1);
   assert.equal(JSON.stringify(log).includes('prova'), false, 'no content in the audit');
 });
+
+test('asr: quiet audio is raised for the engine (peak 0.9, capped), loud audio untouched, silence untouched', async () => {
+  const { normalize } = await import('../app/js/asr.js');
+  const quiet = Float32Array.from([0.01, -0.02, 0.015]); normalize(quiet);
+  assert.ok(Math.abs(Math.max(...quiet.map(Math.abs)) - 0.64) < 1e-3, 'capped at +30 dB (x32)');
+  const mid = Float32Array.from([0.1, -0.3]); normalize(mid); assert.ok(Math.abs(mid[1] + 0.9) < 1e-6);
+  const loud = Float32Array.from([0.95, -0.5]); normalize(loud); assert.equal(loud[0], Float32Array.from([0.95])[0]);
+  const silent = new Float32Array(10); normalize(silent); assert.equal(silent.some((v) => v !== 0), false);
+});

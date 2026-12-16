@@ -2,6 +2,7 @@
 > Voci nuove in alto, una riga ciascuna.
 
 - 2026-12-16: Whisper: aggiunto il modello tiny (~40 MB) per capire se il blocco dipende dalla memoria.
+- 2026-12-16: la trascrizione locale alza il volume della copia inviata al motore (registrazioni «lontane»); l'originale non cambia.
 - 2026-12-16: trascrizione locale con whisper.cpp (modelli q5, ~5 volte meno memoria; Chromium: 110 s in ~28 s) al posto di ONNX Runtime che chiudeva la pagina su iPad; libreria nel repository; il service worker aggiunge COOP/COEP; scelta tiny/base/small. Da provare su iPad.
 - 2026-12-16: Whisper provato in Chromium (tiny e base completano 110 s in ~74 s); il blocco su iPad è memoria di iOS; esposto `wasmPaths` per i test.
 - 2026-12-16: elimina trascrizione (3 passaggi: pannello, spunta, scrivere ELIMINA; l'audio non si tocca; bloccata se ci sono elementi di conoscenza collegati; registrata nell'audit).
