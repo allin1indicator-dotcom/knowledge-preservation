@@ -12,6 +12,7 @@ import { encryptBytes, decryptBytes, isEncrypted } from './crypto-box.js';
 import { extractWithClaude, questionsWithClaude, transcribeWithOpenAI, DEFAULT_CLAUDE_MODEL, DEFAULT_TRANSCRIBE_MODEL } from './ai.js';
 import { buildBook, bookBody, bookHtml, BOOK_CSS } from './book.js';
 import { slug } from './util.js';
+import { nextStep, afterSteps } from './nextstep.js';
 import { LocalAsr, WHISPER_MODELS } from './asr.js';
 
 // ---------- setup ----------
@@ -97,11 +98,11 @@ async function updateStatus() {
   box.innerHTML = `<span class="dot" aria-hidden="true"></span><span>${esc(text)}</span>${cls === 'ok' ? '' : '<a href="#archive">Esporta ora</a>'}`;
 }
 async function route() {
-  const [view, id] = (location.hash.slice(1) || 'home').split('/');
+  const [view, id, sub, step] = (location.hash.slice(1) || 'home').split('/');
   current = view;
   document.querySelectorAll('.top nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#${view}`));
   updateStatus().catch(() => {});
-  try { await (views[view] || home)(id ? decodeURIComponent(id) : null); } catch (e) { console.error(e); app.innerHTML = `<div class="card warnbox"><p>Errore: ${esc(e.message)}</p></div>`; }
+  try { await (views[view] || home)(id ? decodeURIComponent(id) : null, sub, step); } catch (e) { console.error(e); app.innerHTML = `<div class="card warnbox"><p>Errore: ${esc(e.message)}</p></div>`; }
 }
 const rerender = async () => { await route(); restoreRecUI(); };
 addEventListener('hashchange', route);
@@ -133,12 +134,13 @@ async function home() {
   <h1>Persone</h1>
   ${persistent ? '' : '<div class="card warnbox">Questo browser non permette di salvare i dati: ciò che inserisci andrà perso alla chiusura. Usa Safari o Chrome normali (non in modalità privata).</div>'}
   <div class="grid">
-    ${snap.persons.map((p) => {
+    ${(await Promise.all(snap.persons.map(async (p) => {
+      const nx = personNext(p, snap, await A.consentFor(p.id));
       const ses = snap.sessions.filter((s) => s.person_id === p.id).length;
       const ks = snap.knowledge.filter((k) => k.person_id === p.id);
       const todo = ks.filter((k) => k.review.status === 'unreviewed').length;
-      return `<a class="card" href="#person/${esc(p.id)}" style="text-decoration:none"><h3>${esc(p.name)}</h3><p class="muted small">${esc([p.birth_year, p.birthplace].filter(Boolean).join(' · '))}</p><p class="small">${ses} sessioni · ${ks.length} elementi${todo ? ` · <b>${todo} da rivedere</b>` : ''}</p></a>`;
-    }).join('')}
+      return `<a class="card" href="#person/${esc(p.id)}" style="text-decoration:none"><h3>${esc(p.name)}</h3><p class="muted small">${esc([p.birth_year, p.birthplace].filter(Boolean).join(' · '))}</p><p class="small">${ses} sessioni · ${ks.length} elementi${todo ? ` · <b>${todo} da rivedere</b>` : ''}</p><p class="small nexthint">→ ${esc(nx.text)}</p></a>`;
+    }))).join('')}
   </div>
   <form class="card" data-form="newPerson">
     <h2>Nuova persona da intervistare</h2>
@@ -175,6 +177,19 @@ ACT.bookShare = async (el) => {
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: file.name }); } catch (e) { if (e.name !== 'AbortError') throw e; } } else download(file, file.name);
 };
 
+// «Cosa fare ora» for a person: the next step of the latest session, computed from state only.
+function personNext(p, snap, consent) {
+  const sessions = snap.sessions.filter((x) => x.person_id === p.id).sort((a, b) => a.number - b.number);
+  if (!consent.record_audio) return { text: 'Manca il consenso a registrare', cta: 'Registra il consenso', href: `#person/${esc(p.id)}` };
+  const s = sessions.at(-1);
+  if (!s) return { text: 'Nessuna sessione ancora', cta: 'Nuova sessione', act: 'newSession' };
+  const trs = snap.transcripts.filter((t) => t.session_id === s.id);
+  const n = nextStep({ consent, session: s, recs: snap.recordings.filter((r) => r.session_id === s.id), trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] });
+  const sub = n.go === 'live' ? 'live' : `after/${n.go.split(':')[1]}`;
+  return { text: `Sessione ${s.number}: ${n.text}`, cta: n.cta, href: `#session/${esc(s.id)}/${sub}` };
+}
+const nextBannerHtml = (n, pid) => `<div class="card nextbox"><p class="small muted">Cosa fare ora</p><p class="nexttext"><b>${esc(n.text)}</b></p>${n.act ? `<button class="primary big" data-act="${n.act}" data-id="${esc(pid)}">${esc(n.cta)} →</button>` : `<a class="btn primary big" href="${n.href}">${esc(n.cta)} →</a>`}</div>`;
+
 async function person(id) {
   const p = await A.mustGet('persons', id);
   const snap = await A.snapshot();
@@ -187,6 +202,7 @@ async function person(id) {
   app.innerHTML = `
   <p class="small"><a href="#home">← Persone</a></p>
   <h1>${esc(p.name)}</h1>
+  ${nextBannerHtml(personNext(p, snap, consent), id)}
   <p class="row"><a class="btn" href="#knowledge/${esc(id)}">Conoscenza (${ks.length})</a><a class="btn" href="#book/${esc(id)}">Libro</a><a class="btn" href="#search">Cerca</a></p>
 
   <h2>Sessioni</h2>
@@ -305,6 +321,7 @@ function restoreRecUI() {
   if (!recorder || current !== 'session') return;
   const c = document.getElementById('clock'); if (c) c.classList.add('live');
   if (recorder.questionId) {
+    if (app.querySelector('.actionbar')) return; // guided live view renders the stop button itself
     const b = app.querySelector(`[data-act=qRecStart][data-q="${CSS.escape(recorder.questionId)}"]`);
     if (b) { b.dataset.act = 'qRecStop'; b.textContent = '■ Ferma e salva'; }
   } else {
@@ -313,7 +330,7 @@ function restoreRecUI() {
     app.querySelector('[data-act=recStop]')?.removeAttribute('disabled');
   }
 }
-async function session(id) {
+async function session(id, sub, stepParam) {
   const s = await A.mustGet('sessions', id);
   const p = await A.mustGet('persons', s.person_id);
   const snap = await A.snapshot();
@@ -335,20 +352,8 @@ async function session(id) {
   }).join('');
   const qRow = (q, kind) => `<div>${qRowMain(q, kind)}${qAnswers(q)}</div>`;
   const qRowMain = (q, kind) => `<div class="q row ${asked[q.id] ? 'done' : ''}${q.id === activeQ ? ' active' : ''}" style="justify-content:space-between"><span>${esc(q.text)}</span><span class="row">${asked[q.id] ? `<span class="badge">${asked[q.id] === 'asked' ? 'fatta' : 'saltata'}</span>${answersOf(q.id).length ? `<button class="mini" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" ${canRecord() && consent.record_audio ? '' : 'disabled'}>● ${answersOf(q.id).length === 1 ? 'Seconda versione' : 'Altra versione'}</button>` : `<button class="mini" data-act="askReopen" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}">Riapri</button>`}` : `<button class="primary" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" ${canRecord() && consent.record_audio ? '' : 'disabled'}>● Rispondi</button><button class="mini" data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="asked">Fatta</button><button class="mini" data-act="ask" data-id="${esc(id)}" data-q="${esc(q.id)}" data-kind="${kind}" data-s="skipped">Salta</button>`}</span></div>`;
-  app.innerHTML = `
-  <p class="small"><a href="#person/${esc(p.id)}">← ${esc(p.name)}</a></p>
-  <h1>Sessione ${s.number}: ${esc(s.title)}</h1>
-  <details class="card"><summary><b>Dettagli e note della sessione</b></summary><form data-form="session" data-id="${esc(id)}">
-    <div class="grid">${field('date', 'Data', s.date, 'date')}${field('interviewer', 'Intervistatore', s.interviewer)}${field('location', 'Luogo', s.location)}${field('present', 'Presenti', s.present)}</div>
-    ${field('title', 'Titolo', s.title)}
-    ${area('notes', 'Note di sessione (da chiarire, da riprendere, richieste di riservatezza)', s.notes)}
-    <div class="grid"><div><label for="f-status">Stato</label><select id="f-status" name="status">${opt({ planned: 'Da fare', done: 'Svolta' }, s.status)}</select></div>
-    <div><label for="f-vis">Audio e trascrizioni condivisibili con</label><select id="f-vis" name="visibility">${opt(Object.fromEntries(VISIBILITY.map((v) => [v, VISIBILITY_LABELS[v]])), s.visibility)}</select></div></div>
-    <p><button class="primary">Salva</button></p>
-  </form></details>
-
-  <div class="split"><div class="col">
-  <h2>1. Intervista</h2>
+  // Section blocks are shared by the full page and the guided modes.
+  const secInterview = `
   <div class="card">
     <details><summary><b>Prima di iniziare</b></summary><ul class="small">
       <li>Consenso a voce all'inizio della registrazione (data, luogo, presenti, «sei d'accordo che registriamo?»).</li>
@@ -362,9 +367,8 @@ async function session(id) {
     ${planned.map((q) => qRow(q, 'plan')).join('') || '<p class="muted">Piano esaurito: usa le domande aggiuntive.</p>'}
     ${extra.length ? `<h3>Domande aggiuntive</h3>${extra.map((q) => qRow(q, 'extra')).join('')}` : ''}
     <p class="small muted">Chiusura e appunti sono sempre nella barra in basso.</p>
-  </div>
-  </div><div class="col">
-  <h2>2. Registrazione</h2>
+  </div>`;
+  const secRec = `
   <div class="card ${consent.record_audio ? '' : 'warnbox'}">
     ${consent.record_audio ? '' : `<p><b>Manca il consenso a registrare.</b> <a href="#person/${esc(p.id)}">Registralo nella scheda della persona</a>.</p>`}
     ${canRecord() ? `<div class="row"><span class="rec" id="clock">00:00:00</span><button class="primary" data-act="recStart" data-id="${esc(id)}" ${consent.record_audio ? '' : 'disabled'}>● Registra</button><button data-act="recPause" disabled>Pausa</button><button data-act="recStop" data-id="${esc(id)}" disabled>■ Ferma e salva</button></div>
@@ -378,10 +382,19 @@ async function session(id) {
       <p class="row"><button data-act="verify" data-id="${esc(r.id)}">Verifica integrità</button><button data-act="shareRec" data-id="${esc(r.id)}">Salva nel cloud</button><button data-act="dlRec" data-id="${esc(r.id)}">Scarica originale</button>${settings.openaiKey && consent.transcribe && consent.ai_processing ? `<button data-act="transcribeApi" data-id="${esc(r.id)}">Trascrivi con OpenAI</button>` : ''}</p>
       <label class="check small"><input type="checkbox" data-change="aiExclude" data-id="${esc(r.id)}"${r.ai_excluded ? ' checked' : ''}> Prova: non includere nel testo per l'AI</label>
       <p class="row"><button class="danger mini" data-act="delRecStart" data-id="${esc(r.id)}">Elimina registrazione…</button></p><div class="delbox"></div></div>`))).join('')}
-  </div>
-
-  <h2>3. Trascrizione</h2>
-  ${(() => {
+  </div>`;
+  const copyBlock = trs.length ? `<p class="row"><button data-act="cleanPrompt" data-id="${esc(id)}">Copia tutto per l'AI (testo unico da correggere)</button></p>
+      <p class="small muted">Poi apri <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>, <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a> o Claude, incolla, copia il blocco che ti restituisce e torna qui: «Incolla testo corretto». Le registrazioni segnate come prova restano fuori.</p><div id="cleanbox" hidden></div>` : '';
+  const addTrForm = `
+<form data-form="addTranscript" data-id="${esc(id)}">
+      <h3>Aggiungi trascrizione</h3>
+      ${!consent.transcribe ? '<p class="warnbox card">Manca il consenso a trascrivere.</p>' : ''}
+      <label for="f-rec">Registrazione di riferimento</label><select id="f-rec" name="recording_id"><option value="">(nessuna)</option>${recs.map((r) => `<option value="${esc(r.id)}">${esc(r.filename)}</option>`).join('')}</select>
+      <label for="tfile">File di testo (.txt, .vtt, .srt) oppure incolla sotto</label><input id="tfile" type="file" accept=".txt,.vtt,.srt,text/*" data-change="loadTranscriptFile">
+      ${area('text', 'Testo (formato consigliato: [00:00:09] NAR: …)', '', 'id="ttext" style="min-height:160px" placeholder="[00:00:09] NAR: ..."')}
+      <p><button class="primary" ${consent.transcribe ? '' : 'disabled'}>Salva trascrizione</button></p>
+    </form>`;
+  const secAsr = (() => {
     const todo = recs.filter((r) => !r.audio_missing && !trs.some((t) => t.recording_id === r.id));
     return `<div class="card ${consent.transcribe ? '' : 'warnbox'}"><h3>Trascrizione automatica (gratis, sul dispositivo)</h3>
     <p class="small muted">Nessun costo e l'audio non esce dall'iPad. Al primo uso scarica il modello (usa il Wi-Fi); poi funziona anche offline. Tieni lo schermo acceso. Il dialetto e le voci difficili possono dare errori: rileggi sempre.</p>
@@ -390,23 +403,15 @@ async function session(id) {
     <div class="row"><select id="asrmodel" aria-label="Modello">${opt(WHISPER_MODELS, settings.asrModel || 'small-q5_1')}</select>
     <button class="primary" data-act="asrRun" data-id="${esc(id)}" ${consent.transcribe && todo.length ? '' : 'disabled'}>Trascrivi tutto (${todo.length})</button><button data-act="asrStop" id="asrstop" hidden>Interrompi</button></div>
     <p class="small${asrError ? ' b-bad' : ''}" id="asrstat" role="status">${asrError || (todo.length ? '' : 'Tutte le registrazioni hanno già una trascrizione.')}</p></div>`;
-  })()}
+  })();
+  const secTr = `
   <div class="card">
-    ${trs.length ? `<p class="row"><button data-act="cleanPrompt" data-id="${esc(id)}">Copia tutto per l'AI (testo unico da correggere)</button></p>
-      <p class="small muted">Poi apri <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>, <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a> o Claude, incolla, copia il blocco che ti restituisce e torna qui: «Incolla testo corretto». Le registrazioni segnate come prova restano fuori.</p><div id="cleanbox" hidden></div>` : ''}
+    ${copyBlock}
     ${trs.map((t) => transcriptBlock(t, recs)).join('')}
     ${cleanupBlock(s, consent)}
-    <form data-form="addTranscript" data-id="${esc(id)}">
-      <h3>Aggiungi trascrizione</h3>
-      ${!consent.transcribe ? '<p class="warnbox card">Manca il consenso a trascrivere.</p>' : ''}
-      <label for="f-rec">Registrazione di riferimento</label><select id="f-rec" name="recording_id"><option value="">(nessuna)</option>${recs.map((r) => `<option value="${esc(r.id)}">${esc(r.filename)}</option>`).join('')}</select>
-      <label for="tfile">File di testo (.txt, .vtt, .srt) oppure incolla sotto</label><input id="tfile" type="file" accept=".txt,.vtt,.srt,text/*" data-change="loadTranscriptFile">
-      ${area('text', 'Testo (formato consigliato: [00:00:09] NAR: …)', '', 'id="ttext" style="min-height:160px" placeholder="[00:00:09] NAR: ..."')}
-      <p><button class="primary" ${consent.transcribe ? '' : 'disabled'}>Salva trascrizione</button></p>
-    </form>
-  </div>
-
-  <h2>4. Estrazione della conoscenza</h2>
+    ${addTrForm}
+  </div>`;
+  const secEx = `
   <div class="card">
     ${trs.length ? trs.map((t) => `<div class="q"><b>Trascrizione ${esc(t.id.slice(-6))}</b> (${t.segments.length} segmenti)${snap.knowledge.some((k) => k.transcript_id === t.id) ? '' : '<p class="muted small">Nessuna conoscenza estratta per questa registrazione.</p>'}
       <p class="row"><button data-act="exPrompt" data-id="${esc(t.id)}">Prepara richiesta per Claude e copia</button>${settings.anthropicKey ? `<button data-act="exApi" data-id="${esc(t.id)}">Estrai con Claude (API)</button>` : ''}</p>
@@ -424,7 +429,98 @@ async function session(id) {
         <p><button class="primary">Aggiungi</button></p>
       </form></details>
     <p><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza estratta →</a></p>
-  </div>
+  </div>`;
+
+  // ---- guided modes: hub, live interview, after-interview list. «Vista completa» is the page below. ----
+  const ctx = { consent, session: s, recs, trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
+  const next = nextStep(ctx);
+  const base = `#session/${esc(id)}`;
+  const nextHref = next.go === 'consent' ? `#person/${esc(p.id)}` : next.go === 'live' ? `${base}/live` : next.go === 'after:book' ? `${base}/after/book` : `${base}/after/${next.go.split(':')[1]}`;
+  const back = (href, label) => `<p class="small"><a href="${href}">← ${label}</a></p>`;
+  const nextBox = `<div class="card nextbox"><p class="small muted">Cosa fare ora</p><p class="nexttext"><b>${esc(next.text)}</b></p><a class="btn primary big" href="${nextHref}">${esc(next.cta)} →</a></div>`;
+  const hubHtml = () => `${back(`#person/${esc(p.id)}`, esc(p.name))}<h1>Sessione ${s.number}: ${esc(s.title)}</h1>${nextBox}
+    <div class="grid"><a class="btn big" href="${base}/live"><span>1 · Intervista<br><span class="small muted">domande una alla volta e registrazione</span></span></a>
+    <a class="btn big" href="${base}/after"><span>2 · Dopo l'intervista<br><span class="small muted">trascrivi, correggi, rivedi, libro</span></span></a></div>
+    <p class="small"><a href="${base}/all">Vista completa: tutte le sezioni in una pagina</a></p>`;
+
+  const liveKey = `kp.live.${id}`;
+  const liveStarted = () => recs.length > 0 || sessionStorage.getItem(liveKey) === '1';
+  const order = [...planned.map((q) => ({ q, kind: 'plan' })), ...extra.map((q) => ({ q, kind: 'extra' })), ...closing.map((q) => ({ q, kind: 'plan' }))];
+  const liveHtml = () => {
+    const head = `${back(base, 'Sessione')}<h1>Intervista · ${esc(p.name)}</h1>`;
+    if (!consent.record_audio) return `${head}<div class="card warnbox"><p><b>Manca il consenso a registrare.</b></p><a class="btn primary big" href="#person/${esc(p.id)}">Registra il consenso</a></div>`;
+    if (!liveStarted()) return `${head}<div class="card"><h2>Prima di iniziare</h2>
+      <ul class="checklist"><li class="ok">Consenso a registrare: dato</li>
+      <li class="${canRecord() ? 'ok' : 'bad'}">Microfono: ${canRecord() ? 'disponibile (il browser lo chiederà)' : 'non disponibile qui: registra con Memo Vocali e importa il file in «Dopo l\'intervista»'}</li>
+      <li>Consenso a voce all'inizio: data, luogo, presenti, «sei d'accordo che registriamo?»</li>
+      <li>Telefono in modalità aereo, a 30–50 cm, su un panno. Registra anche con Memo Vocali</li>
+      <li>Una domanda alla volta, poi silenzio. Massimo 45 minuti</li></ul></div>
+      <div class="actionbar"><button class="primary big" data-act="liveStart" data-id="${esc(id)}">Inizia l'intervista</button></div>`;
+    const cur = order.find((o) => o.q.id === recorder?.questionId) || order.find((o) => !asked[o.q.id]);
+    const recording = !!recorder?.questionId;
+    const notes = `<details class="card"><summary><b>Appunti</b></summary><textarea id="livenotes" placeholder="Nomi, luoghi, «si faceva così»…">${esc(s.live_notes || '')}</textarea>
+      <p class="row"><button data-act="followups" data-id="${esc(id)}">Suggerisci approfondimenti</button><button class="primary" data-act="saveNotes" data-id="${esc(id)}">Salva appunti</button></p><div id="fups"></div></details>`;
+    const all = `<details class="card"><summary><b>Tutte le domande</b> <span class="muted small">(${order.filter((o) => asked[o.q.id]).length}/${order.length} fatte)</span></summary>${order.map((o) => qRow(o.q, o.kind)).join('')}</details>`;
+    const share = pendingShare ? `<p class="card small"><b>Risposta salvata.</b> <button class="primary" data-act="shareRec" data-id="${esc(pendingShare)}">Salva nel cloud</button> <button data-act="hideShare">Più tardi</button></p>` : '';
+    if (!cur) return `${head}${share}<div class="card"><h2>Domande finite</h2><p>Hai fatto o saltato tutte le domande, chiusura compresa.</p></div>${notes}${all}
+      <div class="actionbar"><button class="primary big" data-act="liveFinish" data-id="${esc(id)}">Fine intervista</button></div>`;
+    const n = order.indexOf(cur) + 1;
+    const lastDone = [...order].reverse().find((o) => asked[o.q.id] === 'asked' && answersOf(o.q.id).length && o.q.id !== cur.q.id);
+    const dis = canRecord() ? '' : 'disabled';
+    return `${head}${share}<div class="card livecard"><p class="small muted">Domanda ${n} di ${order.length}${closing.some((c) => c.id === cur.q.id) ? ' · chiusura' : ''}</p>
+      <p class="livequestion">${esc(cur.q.text)}</p>
+      ${recording ? '<p><span class="rec live" id="clock">00:00:00</span></p>' : ''}
+      ${answersOf(cur.q.id).length ? `<p class="small muted">Già registrata ${answersOf(cur.q.id).length} volte: ogni nuova registrazione è una versione in più.</p>` : ''}</div>
+      ${!recording && lastDone ? `<p class="small"><button class="mini" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(lastDone.q.id)}" data-kind="${lastDone.kind}" ${dis}>● Seconda versione della domanda precedente</button></p>` : ''}
+      ${notes}${all}
+      <div class="actionbar">${recording
+    ? `<button class="primary big" data-act="qRecStop" data-id="${esc(id)}" data-q="${esc(cur.q.id)}" data-kind="${cur.kind}">■ Ferma e salva</button>`
+    : `<button class="primary big" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(cur.q.id)}" data-kind="${cur.kind}" ${dis}>● Rispondi</button><button class="big" data-act="ask" data-id="${esc(id)}" data-q="${esc(cur.q.id)}" data-kind="${cur.kind}" data-s="skipped">Salta</button>`}</div>`;
+  };
+
+  const afterHtml = () => {
+    const steps = afterSteps(ctx);
+    const want = stepParam || (next.go.startsWith('after:') ? next.go.split(':')[1] : '');
+    const badge = { done: '✓ fatto', todo: '→ da fare', blocked: '🔒 bloccato' };
+    const body = {
+      transcribe: `<label for="audiofile">Importa un file audio o video (originale, es. da Memo Vocali → Salva su File)</label>
+        <input id="audiofile" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.webm" multiple data-change="importAudio" data-id="${esc(id)}" ${consent.record_audio ? '' : 'disabled'}><div id="importres" class="small" role="status"></div>
+        <p class="small muted">${recs.length} registrazioni in questa sessione.</p>${secAsr}
+        ${trs.map((t) => transcriptBlock(t, recs)).join('')}<details><summary>Aggiungi una trascrizione a mano</summary>${addTrForm}</details>`,
+      clean: `${copyBlock || '<p class="muted">Serve prima una trascrizione.</p>'}${cleanupPaste(s, consent)}`,
+      review: cleanupReview(s) || '<p class="muted">Serve prima il testo corretto dall\'AI.</p>',
+      extract: secEx,
+      book: `<p class="row"><a class="btn" href="#book/${esc(p.id)}">Libro di famiglia</a><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza</a><a class="btn primary" href="#archive">Backup</a></p>`,
+    };
+    return `${back(base, 'Sessione')}<h1>Dopo l'intervista · ${esc(p.name)}</h1>${nextBox}
+      ${steps.map((st, i) => `<details class="step ${st.state}" ${st.key === want ? 'open' : ''}><summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted">${esc(st.note)}</span></span><span class="badge">${badge[st.state]}</span></summary><div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
+  };
+  if (!['all', 'live', 'after'].includes(sub)) { app.innerHTML = hubHtml(); return; }
+  if (sub === 'live') { app.innerHTML = liveHtml(); restoreRecUI(); return; }
+  if (sub === 'after') { app.innerHTML = afterHtml(); return; }
+  app.innerHTML = `
+  <p class="small"><a href="#session/${esc(id)}">← Sessione ${s.number}</a> · <a href="#person/${esc(p.id)}">${esc(p.name)}</a></p>
+  <h1>Sessione ${s.number}: ${esc(s.title)}</h1>
+  <details class="card"><summary><b>Dettagli e note della sessione</b></summary><form data-form="session" data-id="${esc(id)}">
+    <div class="grid">${field('date', 'Data', s.date, 'date')}${field('interviewer', 'Intervistatore', s.interviewer)}${field('location', 'Luogo', s.location)}${field('present', 'Presenti', s.present)}</div>
+    ${field('title', 'Titolo', s.title)}
+    ${area('notes', 'Note di sessione (da chiarire, da riprendere, richieste di riservatezza)', s.notes)}
+    <div class="grid"><div><label for="f-status">Stato</label><select id="f-status" name="status">${opt({ planned: 'Da fare', done: 'Svolta' }, s.status)}</select></div>
+    <div><label for="f-vis">Audio e trascrizioni condivisibili con</label><select id="f-vis" name="visibility">${opt(Object.fromEntries(VISIBILITY.map((v) => [v, VISIBILITY_LABELS[v]])), s.visibility)}</select></div></div>
+    <p><button class="primary">Salva</button></p>
+  </form></details>
+
+  <div class="split"><div class="col">
+  <h2>1. Intervista</h2>
+  ${secInterview}
+  </div><div class="col">
+  <h2>2. Registrazione</h2>
+  ${secRec}
+  <h2>3. Trascrizione</h2>
+  ${secAsr}
+  ${secTr}
+  <h2>4. Estrazione della conoscenza</h2>
+  ${secEx}
   </div></div>
   <div class="dock${dockOpen ? ' open' : ''}" id="dock">
     <button class="dockbar" data-act="dockToggle" aria-expanded="${dockOpen}"><span><b>Chiusura (sempre)</b> · ${closing.filter((q) => asked[q.id]).length}/${closing.length} fatte · Appunti</span><span id="dockArrow">${dockOpen ? '▼' : '▲'}</span></button>
@@ -448,20 +544,24 @@ function cleanupItems(sid, v, kind, cols) {
   ${open ? `<p><button data-act="clRev" data-id="${esc(sid)}" data-c="${esc(v.id)}" data-k="${kind}" data-i="all" data-s="confirmed">Conferma tutti i ${open} da rivedere</button></p>` : ''}`;
 }
 // AI-corrected text pasted back from ChatGPT / Gemini / Claude: versions are kept, the Whisper transcripts stay as they are.
-function cleanupBlock(s, consent) {
-  const list = s.cleanups || []; const v = list.at(-1);
+function cleanupPaste(s, consent) {
   return `<div class="card"><h3>Testo corretto dall'AI</h3>
     <p class="small muted">Incolla qui la risposta dell'AI (testo corretto, dubbi, nomi). Ogni incollo crea una nuova versione «interpretazione AI»; le trascrizioni originali non cambiano.</p>
     ${consent.ai_processing ? '' : '<p class="warnbox small"><b>Manca il consenso all\'elaborazione AI</b> (scheda della persona).</p>'}
     ${area('cleanans', 'Incolla qui la risposta dell\'AI', '', 'id="cleanans"')}
-    <p><button class="primary" data-act="clImport" data-id="${esc(s.id)}" ${consent.ai_processing ? '' : 'disabled'}>Importa testo corretto</button></p>
-    ${v ? `<h4>Versione ${list.length} di ${list.length} · ${esc(v.created_at.slice(0, 16).replace('T', ' '))}</h4>
+    <p><button class="primary" data-act="clImport" data-id="${esc(s.id)}" ${consent.ai_processing ? '' : 'disabled'}>Importa testo corretto</button></p></div>`;
+}
+// Latest AI version with its doubts and names to review; empty string when nothing was pasted yet.
+function cleanupReview(s) {
+  const list = s.cleanups || []; const v = list.at(-1);
+  if (!v) return '';
+  return `<div class="card"><h4>Versione ${list.length} di ${list.length} · ${esc(v.created_at.slice(0, 16).replace('T', ' '))}</h4>
     <details open><summary><b>Testo corretto</b> <span class="badge">interpretazione AI</span></summary><div class="q" style="white-space:pre-wrap">${esc(v.text)}</div></details>
     <details open><summary><b>Dubbi</b> (${v.doubts.length})</summary>${cleanupItems(s.id, v, 'doubts', ['Bozza', 'Ipotesi', 'Perché'])}</details>
     <details open><summary><b>Nomi e luoghi da far verificare al narratore</b> (${v.names.length})</summary>${cleanupItems(s.id, v, 'names', ['Nome'])}</details>
-    ${list.length > 1 ? `<details><summary class="muted small">Versioni precedenti (${list.length - 1})</summary>${list.slice(0, -1).reverse().map((o) => `<div class="q small"><b>${esc(o.created_at.slice(0, 16).replace('T', ' '))}</b><div style="white-space:pre-wrap">${esc(o.text)}</div></div>`).join('')}</details>` : ''}` : ''}
-  </div>`;
+    ${list.length > 1 ? `<details><summary class="muted small">Versioni precedenti (${list.length - 1})</summary>${list.slice(0, -1).reverse().map((o) => `<div class="q small"><b>${esc(o.created_at.slice(0, 16).replace('T', ' '))}</b><div style="white-space:pre-wrap">${esc(o.text)}</div></div>`).join('')}</details>` : ''}</div>`;
 }
+function cleanupBlock(s, consent) { return cleanupPaste(s, consent) + cleanupReview(s); }
 
 function transcriptBlock(t, recs) {
   const rec = recs.find((r) => r.id === t.recording_id);
@@ -513,7 +613,8 @@ ACT.ask = async (el) => {
   const s = await A.mustGet('sessions', el.dataset.id);
   if (el.dataset.kind === 'extra') await A.markQuestion(el.dataset.q, el.dataset.s, s.id);
   else await A.updateSession(s.id, { asked: { ...(s.asked || {}), [el.dataset.q]: el.dataset.s } });
-  await A.updateSession(s.id, { live_notes: document.getElementById('livenotes').value });
+  const ln = document.getElementById('livenotes');
+  if (ln) await A.updateSession(s.id, { live_notes: ln.value });
   await rerender();
 };
 ACT.guideGo = (el) => document.getElementById(el.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -546,7 +647,7 @@ async function startRecorder(sessionId, questionId) {
 // One answer = one original recording linked to its question; the question is marked as asked.
 ACT.qRecStart = async (el) => {
   await startRecorder(el.dataset.id, el.dataset.q);
-  restoreRecUI();
+  if (location.hash.endsWith('/live')) await rerender(); else restoreRecUI();
   toast('Registrazione avviata: parla, poi «Ferma e salva»');
 };
 ACT.qRecStop = async (el) => {
@@ -574,6 +675,12 @@ ACT.shareRec = async (el) => {
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], title: r.filename }); pendingShare = null; toast('Copia salvata'); await rerender(); } catch (e) { if (e.name !== 'AbortError') throw e; }
   } else { download(blob, r.filename); toast('Condivisione non disponibile: file scaricato'); }
+};
+ACT.liveStart = async (el) => { sessionStorage.setItem(`kp.live.${el.dataset.id}`, '1'); await rerender(); };
+ACT.liveFinish = async (el) => {
+  await A.updateSession(el.dataset.id, { status: 'done' });
+  toast('Intervista chiusa: ora «Dopo l\'intervista»');
+  location.hash = `session/${el.dataset.id}/after`;
 };
 ACT.dockToggle = (el) => {
   dockOpen = !dockOpen;
@@ -963,15 +1070,15 @@ async function guide() {
   <h1>Guida</h1>
   <p class="row"><button data-act="guideGo" data-to="guide-path">Come si usa l'app (9 passi)</button><button data-act="guideGo" data-to="guide-rules">Come condurre l'intervista (8 regole)</button></p>
   <div class="card" id="guide-path"><h2>Come si usa l'app, passo per passo</h2>
-    <p class="small muted">Segui l'ordine. Ogni passo dice dove si trova e quali pulsanti cercare.</p>
+    <p class="small muted">Segui l'ordine. La pagina della sessione ha in cima «<b>Cosa fare ora</b>» con un solo pulsante, e due modalità: <b>Intervista</b> (una domanda per volta, a una mano, anche da telefono) e <b>Dopo l'intervista</b> (elenco numerato: trascrivi, correggi, rivedi, estrai, libro). «Vista completa» mostra tutto in una pagina.</p>
     ${step(1, 'Crea la persona e il profilo', '<a href="#home">Persone</a> → Nuova persona → Profilo', 'Compila il profilo <b>prima</b> di registrare: luogo di nascita, luoghi, mestieri e soprattutto <b>«Nomi da riconoscere»</b> (familiari, animali, paesi, soprannomi). Servono a correggere i nomi che il motore sbaglia.', chip('Salva profilo'))}
     ${step(2, 'Registra i consensi', 'Persone → scheda della persona → Consenso', 'Registrare, trascrivere, elaborazione AI, condivisione. Senza il consenso l\'app blocca il passo corrispondente.', chip('Salva consenso'))}
-    ${step(3, 'Apri la sessione e rispondi alle domande', 'Persone → persona → Sessione → colonna «1. Intervista»', 'Ogni domanda ha i pulsanti qui sotto. Sotto la domanda compaiono le sue risposte con l\'anteprima del testo.', `${chip('● Rispondi')} registra la risposta e la collega alla domanda<br>${chip('● Seconda versione')} rifà la risposta senza cancellare la prima<br>${chip('Fatta')} ${chip('Salta')} segnano la domanda; ${chip('Riapri')} annulla un tocco sbagliato`)}
-    ${step(4, 'Registra o importa l\'audio', 'Sessione → colonna «2. Registrazione»', 'Meglio con cuffie o telefono a 15–20 cm: un microfono basso peggiora la trascrizione. Una conversazione libera, senza domande, o un file importato seguono lo stesso percorso. Le prove vanno segnate: restano fuori dal testo per l\'AI.', `${chip('● Registra')} ${chip('■ Ferma e salva')} ${chip('Importa file audio')}<br>${chip('Prova: non includere nel testo per l\'AI')} ${chip('Elimina registrazione…')} (3 passaggi, toglie audio e trascrizioni)`)}
-    ${step(5, 'Trascrivi tutto', 'Sessione → «3. Trascrizione»', 'Scegli il modello <b>small (consigliato)</b>, tieni lo schermo acceso e attendi: circa 1,6 volte la durata dell\'audio. Funziona sul dispositivo, gratis. Il risultato è una <b>bozza</b>: nomi e dialetto avranno errori.', `${chip('Trascrivi tutto (N)')} ${chip('Correggi')} su ogni frase se vuoi sistemarla a mano`)}
-    ${step(6, 'Fai correggere il testo a un\'AI', 'Sessione → «3. Trascrizione»', 'Premi «Copia tutto per l\'AI», poi «Copia». Apri ChatGPT, Gemini o Claude, incolla e invia: risponde con <b>un solo blocco di codice</b>. Copialo, torna qui e incollalo in «Testo corretto dall\'AI».', `${chip('Copia tutto per l\'AI')} → ${chip('Copia')} → (nell\'AI: incolla) → ${chip('Importa testo corretto')}`)}
-    ${step(7, 'Rivedi dubbi e nomi', 'Sessione → «Testo corretto dall\'AI»', 'Per ogni riga scegli lo stato. Il testo corretto è una <i>interpretazione AI</i>: la trascrizione originale non cambia mai. Ogni nuovo incollo è una nuova versione.', `${chip('✓ Giusto')} ${chip('Correggi')} ${chip('Chiedi')} (da chiedere al narratore) · ${chip('Conferma tutti')}`)}
-    ${step(8, 'Estrai la conoscenza e rivedila', 'Sessione → «4. Estrazione della conoscenza», poi <a href="#knowledge">Revisione</a>', 'Copia la richiesta in Claude, incolla la risposta, poi controlla ogni elemento: fedele a ciò che ha detto, correggi, contesta, rifiuta.', `${chip('Prepara richiesta per Claude e copia')} → ${chip('Importa risposta')}`)}
+    ${step(3, 'Apri la sessione e rispondi alle domande', 'Sessione → «1 · Intervista» (o «Vista completa» → colonna «1. Intervista»)', 'Ogni domanda ha i pulsanti qui sotto. Sotto la domanda compaiono le sue risposte con l\'anteprima del testo.', `${chip('● Rispondi')} registra la risposta e la collega alla domanda<br>${chip('● Seconda versione')} rifà la risposta senza cancellare la prima<br>${chip('Fatta')} ${chip('Salta')} segnano la domanda; ${chip('Riapri')} annulla un tocco sbagliato`)}
+    ${step(4, 'Registra o importa l\'audio', 'Sessione → «1 · Intervista» (registra) o «2 · Dopo l\'intervista» → Trascrivi (importa un file)', 'Meglio con cuffie o telefono a 15–20 cm: un microfono basso peggiora la trascrizione. Una conversazione libera, senza domande, o un file importato seguono lo stesso percorso. Le prove vanno segnate: restano fuori dal testo per l\'AI.', `${chip('● Registra')} ${chip('■ Ferma e salva')} ${chip('Importa file audio')}<br>${chip('Prova: non includere nel testo per l\'AI')} ${chip('Elimina registrazione…')} (3 passaggi, toglie audio e trascrizioni)`)}
+    ${step(5, 'Trascrivi tutto', 'Sessione → «2 · Dopo l\'intervista» → 1. Trascrivi', 'Scegli il modello <b>small (consigliato)</b>, tieni lo schermo acceso e attendi: circa 1,6 volte la durata dell\'audio. Funziona sul dispositivo, gratis. Il risultato è una <b>bozza</b>: nomi e dialetto avranno errori.', `${chip('Trascrivi tutto (N)')} ${chip('Correggi')} su ogni frase se vuoi sistemarla a mano`)}
+    ${step(6, 'Fai correggere il testo a un\'AI', 'Sessione → «2 · Dopo l\'intervista» → 2. Correggi con l\'AI', 'Premi «Copia tutto per l\'AI», poi «Copia». Apri ChatGPT, Gemini o Claude, incolla e invia: risponde con <b>un solo blocco di codice</b>. Copialo, torna qui e incollalo in «Testo corretto dall\'AI».', `${chip('Copia tutto per l\'AI')} → ${chip('Copia')} → (nell\'AI: incolla) → ${chip('Importa testo corretto')}`)}
+    ${step(7, 'Rivedi dubbi e nomi', 'Sessione → «2 · Dopo l\'intervista» → 3. Rivedi dubbi e nomi', 'Per ogni riga scegli lo stato. Il testo corretto è una <i>interpretazione AI</i>: la trascrizione originale non cambia mai. Ogni nuovo incollo è una nuova versione.', `${chip('✓ Giusto')} ${chip('Correggi')} ${chip('Chiedi')} (da chiedere al narratore) · ${chip('Conferma tutti')}`)}
+    ${step(8, 'Estrai la conoscenza e rivedila', 'Sessione → «2 · Dopo l\'intervista» → 4. Estrai la conoscenza, poi <a href="#knowledge">Revisione</a>', 'Copia la richiesta in Claude, incolla la risposta, poi controlla ogni elemento: fedele a ciò che ha detto, correggi, contesta, rifiuta.', `${chip('Prepara richiesta per Claude e copia')} → ${chip('Importa risposta')}`)}
     ${step(9, 'Libro e backup', 'Scheda della persona → Libro · <a href="#archive">Archivio</a>', 'Il Libro raccoglie gli elementi rivisti, da leggere e stampare. I dati sono solo in questo dispositivo: fai il backup spesso.', `${chip('Stampa / PDF')} ${chip('Esporta archivio')}`)}
   </div>
   <div class="card" id="guide-rules"><h2>Come condurre l'intervista (8 regole)</h2><ol>

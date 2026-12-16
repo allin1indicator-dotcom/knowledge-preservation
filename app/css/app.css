@@ -66,3 +66,22 @@ button.mini{min-height:36px;padding:4px 10px;font-size:14px;color:var(--muted)}
 main:has(.dock){padding-bottom:80px}
 #toast{bottom:76px}
 table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}
+
+/* Guided modes: hub, live interview, after-interview list */
+.big,button.big,.btn.big{min-height:56px;font-size:19px;padding:12px 18px;justify-content:center;text-align:center}
+.nextbox{border-left:6px solid var(--brand)}.nexttext{font-size:20px;margin:4px 0 12px}
+.nexthint{color:var(--brand);font-weight:600}
+.livecard{padding:20px 18px}.livequestion{font-size:26px;line-height:1.3;margin:8px 0 12px}
+.actionbar{position:fixed;left:0;right:0;bottom:0;z-index:4;display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:2px solid var(--brand);box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+.actionbar .big{flex:1}.actionbar .primary{flex:2}
+main:has(.actionbar){padding-bottom:110px}
+body:has(.actionbar) #toast{bottom:92px}
+.checklist{padding-left:20px}.checklist li{margin:8px 0}.checklist li.ok::marker{content:"✓ ";color:var(--ok)}.checklist li.bad::marker{content:"✗ ";color:var(--bad)}
+.step{border:1px solid var(--line);border-radius:12px;background:var(--card);margin:10px 0}
+.step>summary{display:flex;gap:12px;align-items:center;padding:12px 14px;min-height:56px;cursor:pointer;list-style:none}
+.step>summary::-webkit-details-marker{display:none}
+.step .stepnum{flex:none;width:32px;height:32px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700}
+.step.done .stepnum{background:var(--ok)}.step.blocked .stepnum{background:var(--muted)}
+.step .steptitle{flex:1}.step .badge{flex:none}
+.stepbody{padding:4px 14px 14px}
+@media (max-width:700px){h1{font-size:26px}.livequestion{font-size:24px}main{padding-left:12px;padding-right:12px}}

@@ -43,8 +43,11 @@ try {
   step('no consent: session recording disabled');
   await page.click('[data-act=newSession]');
   await page.waitForSelector('h1:has-text("Sessione 1")');
+  assert.equal(await page.locator('.nextbox').textContent().then((t) => t.includes('Manca il consenso a registrare')), true);
+  await page.evaluate(() => { location.hash += '/all'; }); // full view
+  await page.waitForSelector('[data-act=recStart]');
   assert.equal(await page.isDisabled('[data-act=recStart]'), true);
-  await page.goBack();
+  await page.goBack(); await page.goBack();
   await page.waitForSelector('form[data-form=consent]');
 
   step('consent');
@@ -60,8 +63,10 @@ try {
   assert.ok(await page.locator('text=Seconda guerra mondiale').count() > 0);
 
   step('session: questions and follow-ups');
-  await page.click('a[href^="#session/"]');
+  await page.click('a.card[href^="#session/"]');
   await page.waitForSelector('h1:has-text("Sessione 1")');
+  await page.evaluate(() => { location.hash += '/all'; });
+  await page.waitForSelector('[data-act=recStart]');
   await page.locator('[data-act=ask][data-s=asked]').first().click();
   await page.waitForSelector('.q.done');
   assert.equal(await page.isVisible('#livenotes'), false); // dock collapsed: closing and notes live in the bottom bar
@@ -252,6 +257,51 @@ try {
   const famData = JSON.parse(new TextDecoder().decode((await readZip(readFileSync(fam))).get('archive.json')));
   assert.deepEqual(famData.knowledge.map((k) => k.title), ['Uva pronta']);
   assert.equal(famData.recordings.length, 0);
+
+
+  step('guided path on a phone (390x844): hub, live interview one question at a time, after-interview list');
+  const shot = (name) => process.env.KP_SHOTS && page.screenshot({ path: join(process.env.KP_SHOTS, name) });
+  const noOverflow = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}#home`);
+  await page.waitForSelector('.nexthint');
+  await shot('phone-home.png'); await noOverflow();
+  await page.click('a.card[href^="#person/"]');
+  await page.waitForSelector('.nextbox');
+  await shot('phone-person.png'); await noOverflow();
+  await page.click('[data-act=newSession]');
+  await page.waitForSelector('.nextbox >> text=Intervista da fare');
+  await shot('phone-hub.png'); await noOverflow();
+  await page.click('.nextbox a');
+  await page.waitForSelector('[data-act=liveStart]');
+  await shot('phone-live-start.png'); await noOverflow();
+  await page.click('[data-act=liveStart]');
+  await page.waitForSelector('.livequestion');
+  const q1 = await page.locator('.livequestion').textContent();
+  assert.match(await page.locator('.livecard').textContent(), /Domanda 1 di/);
+  for (const b of await page.locator('.actionbar button').all()) assert.ok((await b.boundingBox()).height >= 44);
+  await shot('phone-live-question.png'); await noOverflow();
+  await page.click('.actionbar [data-act=qRecStart]');
+  await page.waitForSelector('.actionbar [data-act=qRecStop]');
+  await page.waitForTimeout(1500);
+  await shot('phone-live-recording.png');
+  await page.click('.actionbar [data-act=qRecStop]');
+  await page.waitForSelector('text=Domanda 2 di');
+  assert.notEqual(await page.locator('.livequestion').textContent(), q1); // moved on by itself
+  await page.click('.actionbar [data-act=ask][data-s=skipped]');
+  await page.waitForSelector('text=Domanda 3 di');
+  await page.click('text=Tutte le domande');
+  assert.ok(await page.locator('details.card .q.done').count() >= 2);
+  await page.evaluate(() => { location.hash = location.hash.replace('/live', '/after'); });
+  await page.waitForSelector('details.step');
+  assert.equal(await page.locator('details.step').count(), 5);
+  await shot('phone-after.png'); await noOverflow();
+  await page.evaluate(() => { location.hash = location.hash.replace('/after', ''); });
+  await page.waitForSelector('.nextbox >> text=Intervista iniziata');
+  await page.setViewportSize({ width: 1194, height: 834 });
+  await shot('ipad-hub.png');
+  await page.evaluate(() => { location.hash += '/live'; });
+  await page.waitForSelector('.livequestion'); await shot('ipad-live.png');
 
   assert.deepEqual(errors.filter((e) => !/favicon/.test(e)), []);
   console.log('E2E OK');

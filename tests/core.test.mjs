@@ -356,3 +356,26 @@ test('recordings: part numbers stay unique after a delete; AI exclusion; deletin
 test('recording file name carries the question when there is one', () => {
   assert.equal(recordingFileName({ date: '2026-01-02', personName: 'Maria Bianchi', sessionNumber: 1, part: 3, ext: 'm4a', questionId: 'essential.3' }), '2026-01-02_bianchi-maria_s01_p03_qessential-3.m4a');
 });
+
+// ---- nextStep: the one thing to do now ----
+import { nextStep, afterSteps } from '../app/js/nextstep.js';
+test('nextStep follows the session state', () => {
+  const base = { consent: ALL, session: { status: 'planned' }, recs: [], trs: [], knowledge: [], cleanups: [] };
+  assert.equal(nextStep({ ...base, consent: { ...ALL, record_audio: false } }).go, 'consent');
+  assert.equal(nextStep(base).cta, "Inizia l'intervista");
+  const rec = { id: 'r1' };
+  assert.equal(nextStep({ ...base, recs: [rec] }).cta, "Continua l'intervista");
+  const done = { ...base, session: { status: 'done' }, recs: [rec] };
+  assert.equal(nextStep(done).go, 'after:transcribe');
+  assert.match(nextStep(done).text, /1 registrazioni senza trascrizione/);
+  assert.equal(nextStep({ ...done, consent: { ...ALL, transcribe: false } }).blocked, true);
+  const tr = { id: 't1', recording_id: 'r1' };
+  assert.equal(nextStep({ ...done, trs: [tr] }).go, 'after:clean');
+  const cl = { doubts: [{ status: 'open' }], names: [{ status: 'confirmed' }] };
+  assert.equal(nextStep({ ...done, trs: [tr], cleanups: [cl] }).go, 'after:review');
+  const reviewed = { doubts: [{ status: 'confirmed' }], names: [] };
+  assert.equal(nextStep({ ...done, trs: [tr], cleanups: [reviewed] }).go, 'after:extract');
+  const all = { ...done, trs: [tr], cleanups: [reviewed], knowledge: [{ transcript_id: 't1' }] };
+  assert.equal(nextStep(all).go, 'after:book');
+  assert.deepEqual(afterSteps(all).map((s) => s.state), ['done', 'done', 'done', 'done', 'todo']);
+});
