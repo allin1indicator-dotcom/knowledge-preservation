@@ -39,8 +39,9 @@ Regole:
 - Non aggiungere fatti, nomi, date o dettagli che non si possono dedurre dal testo. Non abbellire, non riassumere, non ammorbidire opinioni.
 - Mantieni la voce del narratore (prima persona, forme colloquiali e dialettali comprensibili).
 - Se è presente l'elenco NOMI NOTI, usa quella grafia esatta quando una parola della bozza gli somiglia nel suono (es. «all'Omagna» → «a Lomagna»); non inserire nomi che il narratore non dice.
+- Ignora le registrazioni di prova, di sola musica o duplicate (stessa frase ripetuta): non includerle nel testo corretto, ma elencale a parte con il loro numero.
 - Dove non sei sicuro (nomi propri, parole ambigue), scrivi la tua ipotesi seguita da [?].
-- A inizio di ogni paragrafo scrivi tra parentesi quadre gli id dei segmenti che contiene (es. [s1-s4]) per poter risalire all'audio.
+- A inizio di ogni paragrafo scrivi tra parentesi quadre gli id dei segmenti che contiene (es. [r7 s1-s4]: registrazione e segmenti, perché gli id dei segmenti ricominciano a ogni registrazione) per poter risalire all'audio.
 Rispondi con: 1) TESTO CORRETTO; 2) elenco DUBBI (parola della bozza → ipotesi → perché); 3) elenco NOMI E LUOGHI da far verificare al narratore.`;
 
 export function buildCleanupPrompt({ person, session, transcripts }) {
@@ -49,7 +50,7 @@ export function buildCleanupPrompt({ person, session, transcripts }) {
     session?.date ? `Sessione del ${session.date}${session?.title ? `: ${session.title}` : ''}.` : '',
   ].filter(Boolean).join('\n');
   const names = [...new Set([person?.birthplace, person?.spouse_name, ...(person?.places || []), ...(person?.known_names || [])].map((x) => String(x || '').trim()).filter(Boolean))];
-  const body = transcripts.map((t, i) => `--- Registrazione ${i + 1} ---\n${segmentsToText(t.segments)}`).join('\n\n');
+  const body = transcripts.map((t, i) => `--- Registrazione ${i + 1} ---\n${segmentsToText(t.segments.map((g) => ({ ...g, id: `r${i + 1} ${g.id}` })))}`).join('\n\n');
   return `${CLEANUP_RULES}\n\nCONTESTO\n${ctx}${names.length ? `\n\nNOMI NOTI (grafia corretta)\n${names.join(', ')}` : ''}\n\nBOZZA (id segmento, tempo, parlante, testo)\n${body}`;
 }
 

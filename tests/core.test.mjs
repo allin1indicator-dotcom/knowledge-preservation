@@ -230,7 +230,7 @@ test('cleanup prompt merges all transcripts of a session', () => {
   assert.match(n, /NOMI NOTI[^\n]*\nLomagna, Nara, Kira/);
   assert.doesNotMatch(p, /NOMI NOTI \(/);
   assert.match(p, /Registrazione 1 ---/); assert.match(p, /Registrazione 2 ---/);
-  assert.match(p, /\[s2 00:00:09\] NAR: Sono nato/); assert.match(p, /\[\?\]/);
+  assert.match(p, /\[r2 s2 00:00:09\] NAR: Sono nato/); assert.match(p, /\[\?\]/);
 });
 
 test('prompt and answer parsing', () => {
