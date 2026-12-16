@@ -134,6 +134,13 @@ try {
   await page.locator('.card:has(h3:has-text("Uva pronta")) select[data-change=visibility]').selectOption('family');
   await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Famiglia'));
 
+  step('family book from reviewed knowledge');
+  await page.click('.top nav a[href="#home"]');
+  await page.click('a.card:has-text("Giuseppe Rossi")');
+  await page.click('a.btn:has-text("Libro")');
+  await page.waitForSelector('.book h2:has-text("1.")');
+  assert.ok(await page.locator('.book blockquote, .book .bk-item').count() > 0);
+  assert.ok((await page.locator('.book').textContent()).includes('Giuseppe Rossi'));
   step('search');
   await page.goto(`${BASE}#search`);
   await page.fill('#sq', 'chicco');

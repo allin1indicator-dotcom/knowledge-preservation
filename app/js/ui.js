@@ -9,6 +9,8 @@ import { byPerson } from './search.js';
 import { canRecord, Recorder } from './recorder.js';
 import { encryptBytes, decryptBytes, isEncrypted } from './crypto-box.js';
 import { extractWithClaude, questionsWithClaude, transcribeWithOpenAI, DEFAULT_CLAUDE_MODEL, DEFAULT_TRANSCRIBE_MODEL } from './ai.js';
+import { buildBook, bookBody, bookHtml, BOOK_CSS } from './book.js';
+import { slug } from './util.js';
 
 // ---------- setup ----------
 const LS = 'kp.settings';
@@ -77,7 +79,7 @@ const badgeNature = (n) => `<span class="badge ${n === 'ai_interpretation' ? 'b-
 const badgeReview = (r) => `<span class="badge ${r === 'confirmed' || r === 'corrected' ? 'b-ok' : r === 'rejected' || r === 'contested' ? 'b-bad' : 'b-ai'}">${esc(REVIEW_STATES[r])}</span>`;
 
 // ---------- routing ----------
-const views = { home, person, session, knowledge, search: searchView, archive: archiveView, settings: settingsView, guide };
+const views = { home, person, session, knowledge, book: bookView, search: searchView, archive: archiveView, settings: settingsView, guide };
 let current = '';
 async function route() {
   const [view, id] = (location.hash.slice(1) || 'home').split('/');
@@ -139,6 +141,27 @@ FORM.newPerson = async (f, d) => {
 };
 
 // ---------- person ----------
+let bookAudience = 'private';
+async function bookView(id) {
+  const snap = await A.snapshot();
+  const person = await A.mustGet('persons', id);
+  const book = buildBook({ person, knowledge: snap.knowledge, sessions: snap.sessions, audience: bookAudience });
+  app.innerHTML = `<style>${BOOK_CSS.replace(/body\{[^}]*\}/, '')}@media print{.top,.no-print,#toast{display:none!important}}</style>
+  <p class="small no-print"><a href="#person/${esc(id)}">← ${esc(person.name)}</a></p>
+  <div class="card no-print"><div class="row"><label for="bk-aud">Copia per</label><select id="bk-aud" data-change="bookAudience" data-id="${esc(id)}">${opt({ private: 'Me (tutto ciò che hai rivisto)', family: 'La famiglia (solo elementi resi visibili)' }, bookAudience)}</select>
+    <button class="primary" data-act="bookShare" data-id="${esc(id)}">Salva il libro (HTML)</button><button data-act="bookPrint">Stampa / PDF</button></div>
+    <p class="small muted">${book.count} elementi rivisti. Per il PDF: «Stampa / PDF» → pizzica l'anteprima per ingrandirla → Condividi → Salva su File.</p></div>
+  <div class="book">${bookBody(book, { play: true })}</div>`;
+}
+ACT.bookAudience = async (el) => { bookAudience = el.value; await bookView(el.dataset.id); };
+ACT.bookPrint = () => window.print();
+ACT.bookShare = async (el) => {
+  const snap = await A.snapshot(); const person = await A.mustGet('persons', el.dataset.id);
+  const html = bookHtml(buildBook({ person, knowledge: snap.knowledge, sessions: snap.sessions, audience: bookAudience }));
+  const file = new File([html], `libro_${slug(person.name)}.html`, { type: 'text/html' });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: file.name }); } catch (e) { if (e.name !== 'AbortError') throw e; } } else download(file, file.name);
+};
+
 async function person(id) {
   const p = await A.mustGet('persons', id);
   const snap = await A.snapshot();
@@ -151,7 +174,7 @@ async function person(id) {
   app.innerHTML = `
   <p class="small"><a href="#home">← Persone</a></p>
   <h1>${esc(p.name)}</h1>
-  <p class="row"><a class="btn" href="#knowledge/${esc(id)}">Conoscenza (${ks.length})</a><a class="btn" href="#search">Cerca</a></p>
+  <p class="row"><a class="btn" href="#knowledge/${esc(id)}">Conoscenza (${ks.length})</a><a class="btn" href="#book/${esc(id)}">Libro</a><a class="btn" href="#search">Cerca</a></p>
 
   <h2>Sessioni</h2>
   ${sessions.map((s) => `<a class="card row" style="text-decoration:none;justify-content:space-between" href="#session/${esc(s.id)}"><span><b>Sessione ${s.number}</b> · ${esc(s.date)} ${esc(s.title)}</span><span class="badge">${s.status === 'done' ? 'svolta' : 'da fare'}</span></a>`).join('') || '<p class="muted">Nessuna sessione.</p>'}

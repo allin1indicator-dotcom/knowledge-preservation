@@ -1,6 +1,7 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
 
+- 2026-12-16: vista «Libro» per persona (capitoli per tema dagli elementi rivisti, copia per me/famiglia, HTML e PDF), decisione 0004.
 - 2026-12-16: revisione «fedele a ciò che ha detto» (etichette, citazione in evidenza, punto di vista del narratore, «Fedele a tutti»), regola anti-giudizio nel prompt di estrazione.
 - 2026-12-16: tasto «● Rispondi» per domanda (un originale per risposta, `question_id`), «Salva nel cloud» (foglio Condividi), importazione con errori visibili, consenso mancante spiegato, controlli di registrazione ripristinati dopo «Fatta/Salta»; decisione 0003.
 - 2026-12-16: principi di metodo (confronta, direttive, chiusura) aggiunti a `CLAUDE.md`; aggiunto questo file.
