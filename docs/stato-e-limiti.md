@@ -38,7 +38,7 @@
 4. **Fase 4–5:** servizi premium, B2B, grafo delle conoscenze tra testimonianze, ricerca semantica e risposte con citazione obbligatoria.
 
 ## Prossimo passo
-000. «Trascrivi tutto» provato su iPad con small: leggibile, errori su nomi e dialetto (bozza da correggere). Il microfono dell'iPad è risultato ovattato (con cuffie meglio). Fatto: «Copia tutto per l'AI» (testo unico). Da fare: importare il testo corretto come `ai_interpretation` e misurare tempo e memoria su registrazioni lunghe.
+000. «Trascrivi tutto» provato su iPad con small (2 file da 1:14 e 1:26, 0,9-1,1 MB: 248 s in tutto, circa 1,6 volte la durata): leggibile, errori su nomi e dialetto (bozza da correggere). Il microfono dell'iPad è risultato ovattato (con cuffie meglio). Fatto: «Copia tutto per l'AI» (testo unico). Da fare: importare il testo corretto come `ai_interpretation` e misurare tempo e memoria su registrazioni lunghe.
 00. Fase 4: riassunto biografico automatico dalle frasi confermate; formato da definire con riferimenti biografici (chat a parte).
 0. Provare su iPad «Libro» (scheda della persona): lettura, «Ascolta», «Salva il libro (HTML)», «Stampa / PDF».
 1. Prova su iPad (checklist in `docs/decisioni/0003-registrazione-per-domanda-e-cloud.md`): «Rispondi», «Salva nel cloud», importazione da Memo Vocali. Se un import fallisce, il messaggio in rosso sotto il campo dice perché: annotarlo.

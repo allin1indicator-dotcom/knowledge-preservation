@@ -50,7 +50,7 @@ function toast(msg, ms = 3500) {
 }
 
 async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast('Copiato. Incollalo nell\'app Claude.'); } catch { toast('Copia non riuscita: seleziona il testo e copialo a mano.'); }
+  try { await navigator.clipboard.writeText(text); toast('Copiato. Incollalo nell\'app Claude.'); return true; } catch { toast('Copia non riuscita: seleziona il testo e copialo a mano.'); return false; }
 }
 
 function download(blob, name) {
@@ -212,6 +212,7 @@ async function person(id) {
     ${field('name', 'Nome e cognome', p.name, 'text', 'required')}
     <div class="grid">${field('birth_year', 'Anno di nascita', p.birth_year, 'number')}${field('birthplace', 'Luogo di nascita', p.birthplace)}${field('country', 'Paese (sigla)', p.country || 'IT')}</div>
     ${field('places', 'Luoghi dove ha vissuto (separati da virgola)', list(p.places).join(', '))}
+    ${field('known_names', 'Nomi da riconoscere nelle trascrizioni: familiari, animali, paesi, soprannomi (separati da virgola)', list(p.known_names).join(', '))}
     ${field('professions', 'Lavori e mestieri', list(p.professions).join(', '))}
     ${field('skills', 'Saperi pratici (es. fare il vino, cucire, potare)', list(p.skills).join(', '))}
     <div class="grid">${field('spouse_name', 'Coniuge o compagno/a', p.spouse_name)}${field('interests', 'Interessi e passioni', p.interests)}</div>
@@ -250,7 +251,7 @@ FORM.profile = async (f, d) => {
   const bool = ['has_children', 'has_grandchildren', 'military', 'emigrated', 'business'];
   const patch = {
     name: d.name, birth_year: d.birth_year ? Number(d.birth_year) : null, birthplace: d.birthplace, country: (d.country || 'IT').toUpperCase(),
-    places: list(d.places), professions: list(d.professions), skills: list(d.skills), spouse_name: d.spouse_name, interests: d.interests,
+    places: list(d.places), known_names: list(d.known_names), professions: list(d.professions), skills: list(d.skills), spouse_name: d.spouse_name, interests: d.interests,
     bio_context: d.bio_context, avoid_topics: d.avoid_topics,
     avoid_areas: AREAS.map((a) => a.id).filter((x) => d[`avoid_${x}`]),
     ...Object.fromEntries(bool.map((b) => [b, !!d[b]])),
@@ -380,7 +381,7 @@ async function session(id) {
     <p class="small${asrError ? ' b-bad' : ''}" id="asrstat" role="status">${asrError || (todo.length ? '' : 'Tutte le registrazioni hanno già una trascrizione.')}</p></div>`;
   })()}
   <div class="card">
-    ${trs.length ? `<p class="row"><button data-act="cleanPrompt" data-id="${esc(id)}">Copia tutto per l'AI (testo unico da correggere)</button></p>` : ''}
+    ${trs.length ? `<p class="row"><button data-act="cleanPrompt" data-id="${esc(id)}">Copia tutto per l'AI (testo unico da correggere)</button></p><div id="cleanbox" hidden></div>` : ''}
     ${trs.map((t) => transcriptBlock(t, recs)).join('')}
     <form data-form="addTranscript" data-id="${esc(id)}">
       <h3>Aggiungi trascrizione</h3>
@@ -649,7 +650,15 @@ ACT.cleanPrompt = async (el) => {
   await A.requireConsent(p.id, 'ai_processing');
   const snap = await A.snapshot();
   const trs = snap.transcripts.filter((t) => t.session_id === s.id);
-  await copy(buildCleanupPrompt({ person: p, session: s, transcripts: trs }));
+  // iOS refuses clipboard writes after awaits (the tap is no longer "fresh"): show the text and copy with a second, synchronous tap.
+  const box = document.getElementById('cleanbox'); box.hidden = false;
+  box.innerHTML = '<p class="small">Testo pronto. Tocca «Copia»; se non basta, tieni premuto nel riquadro → Seleziona tutto → Copia.</p><textarea id="cleantext" readonly style="min-height:160px"></textarea><p><button class="primary" data-act="cleanCopy">Copia</button></p>';
+  document.getElementById('cleantext').value = buildCleanupPrompt({ person: p, session: s, transcripts: trs });
+};
+ACT.cleanCopy = () => {
+  const ta = document.getElementById('cleantext'); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* fall through */ }
+  if (ok) toast('Copiato. Incollalo nell\'app Claude.'); else copy(ta.value);
 };
 ACT.exImport = async (el) => {
   const res = await A.importExtraction(el.dataset.id, document.getElementById(`exans-${el.dataset.id}`).value);
