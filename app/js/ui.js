@@ -375,7 +375,7 @@ async function session(id) {
     <p class="small muted">Nessun costo e l'audio non esce dall'iPad. Al primo uso scarica il modello (usa il Wi-Fi); poi funziona anche offline. Tieni lo schermo acceso. Il dialetto e le voci difficili possono dare errori: rileggi sempre.</p>
     ${consent.transcribe ? '' : '<p><b>Manca il consenso a trascrivere</b> (scheda della persona).</p>'}
     ${self.crossOriginIsolated ? '' : '<p class="b-bad small">Per usare la trascrizione l\'app deve riavviarsi una volta: <button data-act="reloadApp">Riavvia l\'app</button></p>'}
-    <div class="row"><select id="asrmodel" aria-label="Modello">${opt(WHISPER_MODELS, settings.asrModel || 'base-q5_1')}</select>
+    <div class="row"><select id="asrmodel" aria-label="Modello">${opt(WHISPER_MODELS, settings.asrModel || 'small-q5_1')}</select>
     <button class="primary" data-act="asrRun" data-id="${esc(id)}" ${consent.transcribe && todo.length ? '' : 'disabled'}>Trascrivi tutto (${todo.length})</button><button data-act="asrStop" id="asrstop" hidden>Interrompi</button></div>
     <p class="small${asrError ? ' b-bad' : ''}" id="asrstat" role="status">${asrError || (todo.length ? '' : 'Tutte le registrazioni hanno già una trascrizione.')}</p></div>`;
   })()}

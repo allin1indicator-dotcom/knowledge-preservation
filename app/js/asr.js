@@ -2,8 +2,8 @@
 // Nothing leaves the device and nothing is billed. Needs cross-origin isolation (SharedArrayBuffer): sw.js adds the headers.
 export const WHISPER_MODELS = {
   'tiny-q5_1': 'Veloce (tiny, ~32 MB al primo uso)',
-  'base-q5_1': 'Consigliato (base, ~60 MB al primo uso)',
-  'small-q5_1': 'Migliore (small, ~190 MB al primo uso)',
+  'base-q5_1': 'Leggero (base, ~60 MB al primo uso)',
+  'small-q5_1': 'Consigliato (small, ~190 MB al primo uso)',
 };
 export const SAMPLE_RATE = 16000;
 export const isAudible = (samples, sr = SAMPLE_RATE) => samples.length >= sr / 2 && samples.some((v) => v !== 0);
