@@ -122,6 +122,15 @@ try {
   assert.equal(await page.locator('text=1 segmenti').count(), 0);
   assert.equal(await page.locator('audio').count(), 3);
 
+  step('paste AI-corrected text: doubts and names are reviewed');
+  await page.fill('#cleanans', "```text\nTESTO CORRETTO\n[R1-s1] Sono nato a Cerreto.\n\nDUBBI\n| Bozza | Ipotesi | Perché |\n|---|---|---|\n| Cereto | Cerreto | nome noto |\n\nNOMI DA VERIFICARE\nCerreto, Stoccarda\n```");
+  await page.click('[data-act=clImport]');
+  await page.waitForSelector('text=1 dubbi, 2 nomi');
+  await page.locator('[data-act=clRev][data-k=doubts][data-s=confirmed]').first().click();
+  await page.waitForSelector('.badge:text("Confermato")');
+  await page.locator('[data-act=clRev][data-k=names][data-i=all]').click();
+  await page.waitForFunction(() => !document.querySelector('[data-act=clRev][data-i=all]'));
+
   step('correct a segment');
   await page.locator('details.q summary').first().click();
   await page.locator('[data-act=editSeg]').nth(1).click();

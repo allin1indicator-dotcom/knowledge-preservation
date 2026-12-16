@@ -65,3 +65,4 @@ button.mini{min-height:36px;padding:4px 10px;font-size:14px;color:var(--muted)}
 @media (min-width:1000px){.dockbody .col2{grid-template-columns:1fr 1fr}}
 main:has(.dock){padding-bottom:80px}
 #toast{bottom:76px}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}

@@ -6,6 +6,7 @@ import { parseJsonAnswer } from './prompts.js';
 import { segmentsToVtt } from './transcript.js';
 import { createZip, readZip } from './zip.js';
 import { search } from './search.js';
+import { parseCleanupAnswer, newCleanupVersion, CLEANUP_STATES } from './cleanup.js';
 
 export class ConsentError extends Error {}
 export class IntegrityError extends Error {}
@@ -273,6 +274,34 @@ export class Archive {
     const q = { ...(await this.mustGet('questions', id)), status, asked_session_id: session_id };
     await this.s.put('questions', q);
     return q;
+  }
+
+  // ---------- AI-corrected text of a session (append-only versions; the Whisper transcripts are never touched) ----------
+  async addCleanup(session_id, raw) {
+    const s = await this.mustGet('sessions', session_id);
+    await this.requireConsent(s.person_id, 'ai_processing');
+    const parsed = parseCleanupAnswer(raw);
+    const list = s.cleanups || [];
+    const v = newCleanupVersion(parsed, { by: this.actor, supersedes: list.at(-1)?.id || null });
+    await this.s.put('sessions', { ...s, cleanups: [...list, v] });
+    await this.log('cleanup.added', 'sessions', session_id, { version: v.id, chars: parsed.text.length, doubts: parsed.doubts.length, names: parsed.names.length });
+    return v;
+  }
+
+  // kind: 'doubts' | 'names'; item_id 'all' = every item still open. Each change keeps its history.
+  async reviewCleanup(session_id, cleanup_id, kind, item_id, status, note = '') {
+    if (!CLEANUP_STATES[status]) throw new ValidationError('stato non valido');
+    if (!['doubts', 'names'].includes(kind)) throw new ValidationError('tipo non valido');
+    const s = await this.mustGet('sessions', session_id);
+    const v = (s.cleanups || []).find((c) => c.id === cleanup_id);
+    if (!v) throw new ValidationError('versione non trovata');
+    const items = item_id === 'all' ? v[kind].filter((i) => i.status === 'open') : v[kind].filter((i) => i.id === item_id);
+    if (!items.length && item_id !== 'all') throw new ValidationError('voce non trovata');
+    const at = nowIso();
+    for (const i of items) { i.history.push({ at, by: this.actor, from: i.status, to: status, note }); i.status = status; if (note) i.note = note; }
+    await this.s.put('sessions', s);
+    await this.log('cleanup.reviewed', 'sessions', session_id, { version: cleanup_id, kind, item: item_id, status, count: items.length });
+    return items.length;
   }
 
   // ---------- deletion (explicit, audited without content) ----------

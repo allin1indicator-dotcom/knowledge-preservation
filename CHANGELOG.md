@@ -2,6 +2,7 @@
 > Voci nuove in alto, una riga ciascuna.
 
 - 2026-12-16: campo «Nomi da riconoscere» nel profilo; il blocco per l'AI li elenca (con luogo di nascita, coniuge, luoghi) per correggere «all'Omagna» → «Lomagna». Whisper non accetta un suggerimento iniziale (binding WASM fisso).
+- 2026-12-16: «Testo corretto dall'AI» nella sessione: si incolla la risposta di ChatGPT/Gemini/Claude (testo, dubbi, nomi), versioni append-only `ai_interpretation`, dubbi e nomi da rivedere (Giusto / Correggi / Chiedi, «Conferma tutti»), storia di ogni cambio.
 - 2026-12-16: «Copia tutto per l'AI»: testo unico di tutte le trascrizioni della sessione con le regole di correzione (secondo il senso, dubbi con [?]).
 - 2026-12-16: modello predefinito small (provato su iPad: leggibile, errori su nomi e dialetto; base troppo debole).
 - 2026-12-16: Whisper: aggiunto il modello tiny (~40 MB) per capire se il blocco dipende dalla memoria.

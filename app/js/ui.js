@@ -3,6 +3,7 @@ import { Archive, ConsentError } from './archive.js';
 import { IDBStore, MemoryStore } from './store.js';
 import { KNOWLEDGE_TYPES, NATURES, REVIEW_STATES, VISIBILITY, VISIBILITY_LABELS, CONSENT_SCOPES } from './schema.js';
 import { AREAS, buildPlan, suggestFollowUps, SESSION_SEQUENCE } from './interview.js';
+import { CLEANUP_STATES } from './cleanup.js';
 import { buildExtractionPrompt, buildCleanupPrompt, buildQuestionPrompt, parseJsonAnswer, fmtTime } from './prompts.js';
 import { parseTranscript } from './transcript.js';
 import { byPerson } from './search.js';
@@ -383,6 +384,7 @@ async function session(id) {
   <div class="card">
     ${trs.length ? `<p class="row"><button data-act="cleanPrompt" data-id="${esc(id)}">Copia tutto per l'AI (testo unico da correggere)</button></p><div id="cleanbox" hidden></div>` : ''}
     ${trs.map((t) => transcriptBlock(t, recs)).join('')}
+    ${cleanupBlock(s, consent)}
     <form data-form="addTranscript" data-id="${esc(id)}">
       <h3>Aggiungi trascrizione</h3>
       ${!consent.transcribe ? '<p class="warnbox card">Manca il consenso a trascrivere.</p>' : ''}
@@ -422,6 +424,31 @@ async function session(id) {
         <p class="row"><button data-act="followups" data-id="${esc(id)}">Suggerisci approfondimenti</button><button class="primary" data-act="saveNotes" data-id="${esc(id)}">Salva appunti</button></p>
         <div id="fups"></div></div></div>
     </div>
+  </div>`;
+}
+
+const CL_BTN = { confirmed: '✓ Giusto', to_fix: 'Correggi', ask_narrator: 'Chiedi' };
+function cleanupItems(sid, v, kind, cols) {
+  const items = v[kind];
+  if (!items.length) return '<p class="muted small">Nessuna voce.</p>';
+  const open = items.filter((i) => i.status === 'open').length;
+  return `<table class="small"><tr>${cols.map((c) => `<th>${c}</th>`).join('')}<th>Stato</th></tr>${items.map((i) => `<tr>${cols.length === 3 ? `<td>${esc(i.draft)}</td><td>${esc(i.hypothesis)}</td><td>${esc(i.why)}</td>` : `<td>${esc(i.name)}</td>`}
+    <td><span class="badge">${esc(CLEANUP_STATES[i.status])}</span><span class="row">${Object.entries(CL_BTN).map(([st, l]) => `<button class="mini${i.status === st ? ' primary' : ''}" data-act="clRev" data-id="${esc(sid)}" data-c="${esc(v.id)}" data-k="${kind}" data-i="${esc(i.id)}" data-s="${st}">${l}</button>`).join('')}</span></td></tr>`).join('')}</table>
+  ${open ? `<p><button data-act="clRev" data-id="${esc(sid)}" data-c="${esc(v.id)}" data-k="${kind}" data-i="all" data-s="confirmed">Conferma tutti i ${open} da rivedere</button></p>` : ''}`;
+}
+// AI-corrected text pasted back from ChatGPT / Gemini / Claude: versions are kept, the Whisper transcripts stay as they are.
+function cleanupBlock(s, consent) {
+  const list = s.cleanups || []; const v = list.at(-1);
+  return `<div class="card"><h3>Testo corretto dall'AI</h3>
+    <p class="small muted">Incolla qui la risposta dell'AI (testo corretto, dubbi, nomi). Ogni incollo crea una nuova versione «interpretazione AI»; le trascrizioni originali non cambiano.</p>
+    ${consent.ai_processing ? '' : '<p class="warnbox small"><b>Manca il consenso all\'elaborazione AI</b> (scheda della persona).</p>'}
+    ${area('cleanans', 'Incolla qui la risposta dell\'AI', '', 'id="cleanans"')}
+    <p><button class="primary" data-act="clImport" data-id="${esc(s.id)}" ${consent.ai_processing ? '' : 'disabled'}>Importa testo corretto</button></p>
+    ${v ? `<h4>Versione ${list.length} di ${list.length} · ${esc(v.created_at.slice(0, 16).replace('T', ' '))}</h4>
+    <details open><summary><b>Testo corretto</b> <span class="badge">interpretazione AI</span></summary><div class="q" style="white-space:pre-wrap">${esc(v.text)}</div></details>
+    <details open><summary><b>Dubbi</b> (${v.doubts.length})</summary>${cleanupItems(s.id, v, 'doubts', ['Bozza', 'Ipotesi', 'Perché'])}</details>
+    <details open><summary><b>Nomi e luoghi da far verificare al narratore</b> (${v.names.length})</summary>${cleanupItems(s.id, v, 'names', ['Nome'])}</details>
+    ${list.length > 1 ? `<details><summary class="muted small">Versioni precedenti (${list.length - 1})</summary>${list.slice(0, -1).reverse().map((o) => `<div class="q small"><b>${esc(o.created_at.slice(0, 16).replace('T', ' '))}</b><div style="white-space:pre-wrap">${esc(o.text)}</div></div>`).join('')}</details>` : ''}` : ''}
   </div>`;
 }
 
@@ -659,6 +686,15 @@ ACT.cleanCopy = () => {
   const ta = document.getElementById('cleantext'); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
   let ok = false; try { ok = document.execCommand('copy'); } catch { /* fall through */ }
   if (ok) toast('Copiato. Incollalo nell\'app Claude.'); else copy(ta.value);
+};
+ACT.clImport = async (el) => {
+  const v = await A.addCleanup(el.dataset.id, document.getElementById('cleanans').value);
+  toast(`Testo corretto importato: ${v.doubts.length} dubbi, ${v.names.length} nomi da verificare.`, 6000);
+  await rerender();
+};
+ACT.clRev = async (el) => {
+  await A.reviewCleanup(el.dataset.id, el.dataset.c, el.dataset.k, el.dataset.i, el.dataset.s);
+  await rerender();
 };
 ACT.exImport = async (el) => {
   const res = await A.importExtraction(el.dataset.id, document.getElementById(`exans-${el.dataset.id}`).value);

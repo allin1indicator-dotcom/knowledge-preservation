@@ -302,3 +302,38 @@ test('asr: quiet audio is raised for the engine (peak 0.9, capped), loud audio u
   const loud = Float32Array.from([0.95, -0.5]); normalize(loud); assert.equal(loud[0], Float32Array.from([0.95])[0]);
   const silent = new Float32Array(10); normalize(silent); assert.equal(silent.some((v) => v !== 0), false);
 });
+
+const AI_ANSWER = `Ecco:
+\`\`\`text
+TESTO CORRETTO
+[R1-s1] Sono nato a Merate, ma ho vissuto a Lomagna.
+
+DUBBI
+| Bozza | Ipotesi | Perché |
+|---|---|---|
+| all'Omagna | a Lomagna | suono simile |
+vissuti a mirate → vissuti a Merate → nome noto
+
+NOMI DA VERIFICARE
+Kira (la Nara è la madre, la Kira la figlia), Cepina, Bernareggio
+\`\`\`
+Copia il blocco.`;
+
+test('AI-corrected text: parsed, stored as ai_interpretation version, reviewed with history', async () => {
+  const { a, s } = await setup();
+  const v = await a.addCleanup(s.id, AI_ANSWER);
+  assert.equal(v.nature, 'ai_interpretation');
+  assert.match(v.text, /^\[R1-s1\] Sono nato a Merate/);
+  assert.deepEqual(v.doubts.map((d) => [d.draft, d.hypothesis]), [["all'Omagna", 'a Lomagna'], ['vissuti a mirate', 'vissuti a Merate']]);
+  assert.deepEqual(v.names.map((n) => n.name), ['Kira (la Nara è la madre, la Kira la figlia)', 'Cepina', 'Bernareggio']);
+  await a.reviewCleanup(s.id, v.id, 'doubts', v.doubts[0].id, 'to_fix', 'chiedere');
+  assert.equal(await a.reviewCleanup(s.id, v.id, 'doubts', 'all', 'confirmed'), 1);
+  assert.equal(await a.reviewCleanup(s.id, v.id, 'names', 'all', 'confirmed'), 3);
+  const cur = (await a.mustGet('sessions', s.id)).cleanups[0];
+  assert.equal(cur.doubts[0].history.length, 1); assert.equal(cur.doubts[0].status, 'to_fix'); assert.equal(cur.doubts[1].status, 'confirmed');
+  const v2 = await a.addCleanup(s.id, AI_ANSWER);
+  assert.equal(v2.supersedes, v.id); assert.equal((await a.mustGet('sessions', s.id)).cleanups.length, 2);
+  await assert.rejects(a.addCleanup(s.id, 'solo chiacchiere'), /Testo corretto/);
+  const { a: b, s: s2 } = await setup({ ...ALL, ai_processing: false });
+  await assert.rejects(b.addCleanup(s2.id, AI_ANSWER), ConsentError);
+});
