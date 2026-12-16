@@ -516,6 +516,7 @@ ACT.ask = async (el) => {
   await A.updateSession(s.id, { live_notes: document.getElementById('livenotes').value });
   await rerender();
 };
+ACT.guideGo = (el) => document.getElementById(el.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 ACT.askReopen = async (el) => {
   const s = await A.mustGet('sessions', el.dataset.id);
   if (el.dataset.kind === 'extra') await A.markQuestion(el.dataset.q, 'open', null);
@@ -956,9 +957,24 @@ ACT.clearKeys = async () => { delete settings.anthropicKey; delete settings.open
 
 // ---------- guide ----------
 async function guide() {
+  const chip = (t) => `<span class="badge" style="font-size:.9em">${esc(t)}</span>`;
+  const step = (n, title, where, body, extra = '') => `<div class="q"><h3>${n}. ${title}</h3><p class="small muted">Dove: ${where}</p><p>${body}</p>${extra}</div>`;
   app.innerHTML = `
-  <h1>Guida rapida</h1>
-  <div class="card"><ol>
+  <h1>Guida</h1>
+  <p class="row"><button data-act="guideGo" data-to="guide-path">Come si usa l'app (9 passi)</button><button data-act="guideGo" data-to="guide-rules">Come condurre l'intervista (8 regole)</button></p>
+  <div class="card" id="guide-path"><h2>Come si usa l'app, passo per passo</h2>
+    <p class="small muted">Segui l'ordine. Ogni passo dice dove si trova e quali pulsanti cercare.</p>
+    ${step(1, 'Crea la persona e il profilo', '<a href="#home">Persone</a> → Nuova persona → Profilo', 'Compila il profilo <b>prima</b> di registrare: luogo di nascita, luoghi, mestieri e soprattutto <b>«Nomi da riconoscere»</b> (familiari, animali, paesi, soprannomi). Servono a correggere i nomi che il motore sbaglia.', chip('Salva profilo'))}
+    ${step(2, 'Registra i consensi', 'Persone → scheda della persona → Consenso', 'Registrare, trascrivere, elaborazione AI, condivisione. Senza il consenso l\'app blocca il passo corrispondente.', chip('Salva consenso'))}
+    ${step(3, 'Apri la sessione e rispondi alle domande', 'Persone → persona → Sessione → colonna «1. Intervista»', 'Ogni domanda ha i pulsanti qui sotto. Sotto la domanda compaiono le sue risposte con l\'anteprima del testo.', `${chip('● Rispondi')} registra la risposta e la collega alla domanda<br>${chip('● Seconda versione')} rifà la risposta senza cancellare la prima<br>${chip('Fatta')} ${chip('Salta')} segnano la domanda; ${chip('Riapri')} annulla un tocco sbagliato`)}
+    ${step(4, 'Registra o importa l\'audio', 'Sessione → colonna «2. Registrazione»', 'Meglio con cuffie o telefono a 15–20 cm: un microfono basso peggiora la trascrizione. Una conversazione libera, senza domande, o un file importato seguono lo stesso percorso. Le prove vanno segnate: restano fuori dal testo per l\'AI.', `${chip('● Registra')} ${chip('■ Ferma e salva')} ${chip('Importa file audio')}<br>${chip('Prova: non includere nel testo per l\'AI')} ${chip('Elimina registrazione…')} (3 passaggi, toglie audio e trascrizioni)`)}
+    ${step(5, 'Trascrivi tutto', 'Sessione → «3. Trascrizione»', 'Scegli il modello <b>small (consigliato)</b>, tieni lo schermo acceso e attendi: circa 1,6 volte la durata dell\'audio. Funziona sul dispositivo, gratis. Il risultato è una <b>bozza</b>: nomi e dialetto avranno errori.', `${chip('Trascrivi tutto (N)')} ${chip('Correggi')} su ogni frase se vuoi sistemarla a mano`)}
+    ${step(6, 'Fai correggere il testo a un\'AI', 'Sessione → «3. Trascrizione»', 'Premi «Copia tutto per l\'AI», poi «Copia». Apri ChatGPT, Gemini o Claude, incolla e invia: risponde con <b>un solo blocco di codice</b>. Copialo, torna qui e incollalo in «Testo corretto dall\'AI».', `${chip('Copia tutto per l\'AI')} → ${chip('Copia')} → (nell\'AI: incolla) → ${chip('Importa testo corretto')}`)}
+    ${step(7, 'Rivedi dubbi e nomi', 'Sessione → «Testo corretto dall\'AI»', 'Per ogni riga scegli lo stato. Il testo corretto è una <i>interpretazione AI</i>: la trascrizione originale non cambia mai. Ogni nuovo incollo è una nuova versione.', `${chip('✓ Giusto')} ${chip('Correggi')} ${chip('Chiedi')} (da chiedere al narratore) · ${chip('Conferma tutti')}`)}
+    ${step(8, 'Estrai la conoscenza e rivedila', 'Sessione → «4. Estrazione della conoscenza», poi <a href="#knowledge">Revisione</a>', 'Copia la richiesta in Claude, incolla la risposta, poi controlla ogni elemento: fedele a ciò che ha detto, correggi, contesta, rifiuta.', `${chip('Prepara richiesta per Claude e copia')} → ${chip('Importa risposta')}`)}
+    ${step(9, 'Libro e backup', 'Scheda della persona → Libro · <a href="#archive">Archivio</a>', 'Il Libro raccoglie gli elementi rivisti, da leggere e stampare. I dati sono solo in questo dispositivo: fai il backup spesso.', `${chip('Stampa / PDF')} ${chip('Esporta archivio')}`)}
+  </div>
+  <div class="card" id="guide-rules"><h2>Come condurre l'intervista (8 regole)</h2><ol>
     <li><b>Consenso prima di tutto.</b> Spiega cosa fai e perché; registra il sì a voce all'inizio. La persona può fermarsi, saltare o chiedere di non conservare qualcosa in ogni momento.</li>
     <li><b>Registra con Memo Vocali</b> (qualità «Senza perdita») e, se puoi, anche con questa app. Modalità aereo, telefono a 30–50 cm su un panno.</li>
     <li><b>Sessioni corte</b>: 30–45 minuti. Meglio tante piccole che una lunga.</li>
@@ -967,17 +983,6 @@ async function guide() {
     <li><b>Non correggere e non suggerire</b>: annota i dubbi e torna sull'argomento un'altra volta.</li>
     <li><b>Chiudi sempre</b> con: «C'è qualcosa che non le ho chiesto?» e «C'è qualcosa che preferisce non conservare?».</li>
     <li><b>Subito dopo</b>: rinomina il file, fai due copie, importalo qui, scrivi le note di sessione.</li>
-  </ol></div>
-  <div class="card"><h2>Il percorso nell'app, passo per passo</h2><ol>
-    <li><b>Persona e profilo.</b> Crea la persona e compila il profilo <i>prima</i> di registrare: luogo di nascita, luoghi, mestieri e soprattutto «Nomi da riconoscere» (familiari, animali, paesi, soprannomi). Servono a correggere i nomi sbagliati dal motore.</li>
-    <li><b>Consenso.</b> Registra i consensi nella scheda della persona: registrare, trascrivere, elaborazione AI, condivisione. Senza, l'app blocca il passo corrispondente.</li>
-    <li><b>Sessione e domande.</b> Apri la sessione: a sinistra le domande. «● Rispondi» registra la risposta e la collega alla domanda; «Seconda versione» rifà la risposta senza cancellare la prima; «Riapri» annulla un «Fatta» o «Salta» premuto per sbaglio. Sotto ogni domanda vedi le sue risposte.</li>
-    <li><b>Registrazione.</b> Meglio con cuffie o telefono a 15–20 cm dalla voce: un microfono basso peggiora la trascrizione. Una registrazione libera (una conversazione senza domande) o un file importato seguono lo stesso percorso. Segna «Prova» le prove: restano fuori dal testo per l'AI. «Elimina registrazione…» toglie audio e trascrizioni (3 passaggi).</li>
-    <li><b>Trascrivi tutto.</b> Scegli il modello (small, consigliato), tieni lo schermo acceso e attendi: circa 1,6 volte la durata dell'audio. Funziona sul dispositivo, gratis. Il risultato è una <b>bozza</b>: nomi e dialetto avranno errori.</li>
-    <li><b>Correzione con l'AI.</b> Premi «Copia tutto per l'AI» e poi «Copia». Apri ChatGPT, Gemini o Claude, incolla e invia: risponde con un solo blocco di codice. Copia quel blocco, torna qui e incollalo in «Incolla testo corretto», poi «Importa».</li>
-    <li><b>Dubbi e nomi.</b> Per ogni riga scegli «✓ Giusto», «Correggi» o «Chiedi» (da chiedere al narratore); «Conferma tutti» se sono giusti. Il testo corretto resta una <i>interpretazione AI</i>: la trascrizione originale non cambia mai.</li>
-    <li><b>Estrazione e revisione.</b> «Prepara richiesta per Claude e copia», incolla la risposta in «Importa risposta», poi rivedi ogni elemento (fedele a ciò che ha detto, correggi, contesta, rifiuta).</li>
-    <li><b>Libro e archivio.</b> Dalla scheda della persona: vista «Libro» per leggere e stampare. Poi «Archivio» per il backup: i dati sono solo in questo dispositivo, esporta spesso.</li>
   </ol></div>
   <div class="card"><h2>Kit completo</h2><p>Protocollo, banca domande, guida per la prima intervista, moduli di consenso e schede: <a href="${KIT_URL}">cartella kit del progetto</a>.</p></div>`;
 }

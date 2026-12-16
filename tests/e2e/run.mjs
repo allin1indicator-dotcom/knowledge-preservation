@@ -206,6 +206,11 @@ try {
   await page.waitForSelector('text=Giuseppe Rossi');
 
   step('export full backup');
+  step('guide: app path and interview rules');
+  await page.goto(`${BASE}#guide`);
+  await page.waitForSelector('#guide-path');
+  assert.equal(await page.locator('#guide-path .q').count(), 9);
+  assert.equal(await page.locator('#guide-rules li').count(), 8);
   await page.goto(`${BASE}#archive`);
   await page.waitForSelector('form[data-form=export]');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('form[data-form=export] button')]);
