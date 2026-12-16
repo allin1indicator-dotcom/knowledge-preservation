@@ -567,7 +567,7 @@ ACT.asrRun = async (el) => {
   el.disabled = true; document.getElementById('asrstop').hidden = false;
   let curFile = '';
   const mk = () => new LocalAsr((t, stage) => { say(t); if (stage) mark(curFile ? `${curFile}: ${stage}` : stage); });
-  asr = mk(); const started = Date.now(); let done = 0; let failed = false;
+  asr = mk(); const started = Date.now(); let done = 0; let failed = false; const skipped = [];
   try {
     mark('avvio');
     await asr.load(model, { device });
@@ -577,7 +577,9 @@ ACT.asrRun = async (el) => {
       // Fresh worker per recording frees the WebAssembly memory between files (the model comes from the browser cache).
       if (done > 0 || r !== todo[0]) { asr.stop(); asr = mk(); await asr.load(model, { device }); }
       mark(`${curFile}: avvio`);
-      const segments = await asr.transcribe(await store.getBlob(r.id), (f) => say(`Trascrivo ${label} (${r.filename}): ${Math.round(f * 100)}% · ${asr.device === 'webgpu' ? 'GPU' : 'processore'}`), { device });
+      if (r.duration != null && r.duration < 0.5) { skipped.push(`${r.filename} (durata ${r.duration.toFixed(1)} s)`); continue; }
+      let segments;
+      try { segments = await asr.transcribe(await store.getBlob(r.id), (f) => say(`Trascrivo ${label} (${r.filename}): ${Math.round(f * 100)}% · ${asr.device === 'webgpu' ? 'GPU' : 'processore'}`), { device }); } catch (e) { if (!e.skip) throw e; skipped.push(`${r.filename} (${e.message})`); continue; }
       if (!segments.length) { say(`${r.filename}: nessun parlato riconosciuto.`); continue; }
       await A.addTranscript(sid, { segments, recording_id: r.id, source: `local:${model.split('/').pop()}` });
       done++;
@@ -586,6 +588,7 @@ ACT.asrRun = async (el) => {
   } catch (e) {
     if (e.message !== 'interrotto') { failed = true; asrError = `Trascrizione non riuscita: ${e.message}. Se è la prima volta controlla la connessione; altrimenti prova «Veloce (base)» con «Processore».`; say(asrError); }
   } finally { try { localStorage.removeItem(ASR_KEY); } catch { /* optional */ } wake?.release?.(); asr?.stop(); asr = null; }
+  if (skipped.length) { asrError = `${failed ? `${asrError} ` : ''}Saltate (da riascoltare o cancellare): ${skipped.join('; ')}.`; }
   // On failure keep the page as it is: a re-render would wipe the message and jump to the top.
   if (failed) { el.disabled = false; document.getElementById('asrstop').hidden = true; return; }
   await rerender();
