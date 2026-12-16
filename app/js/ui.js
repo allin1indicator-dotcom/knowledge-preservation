@@ -565,14 +565,19 @@ ACT.asrRun = async (el) => {
   if (!todo.length) return say('Niente da trascrivere.');
   let wake = null; try { wake = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
   el.disabled = true; document.getElementById('asrstop').hidden = false;
-  asr = new LocalAsr((t, stage) => { say(t); if (stage) mark(stage); }); const started = Date.now(); let done = 0; let failed = false;
+  let curFile = '';
+  const mk = () => new LocalAsr((t, stage) => { say(t); if (stage) mark(curFile ? `${curFile}: ${stage}` : stage); });
+  asr = mk(); const started = Date.now(); let done = 0; let failed = false;
   try {
     mark('avvio');
     await asr.load(model, { device });
     for (const r of todo) {
-      mark(`trascrizione ${r.filename}`);
+      curFile = r.filename;
       const label = `${done + 1}/${todo.length}`;
-      const segments = await asr.transcribe(await store.getBlob(r.id), (f) => say(`Trascrivo ${label} (${r.filename}): ${Math.round(f * 100)}% · ${asr.device === 'webgpu' ? 'GPU' : 'processore'}`));
+      // Fresh worker per recording frees the WebAssembly memory between files (the model comes from the browser cache).
+      if (done > 0 || r !== todo[0]) { asr.stop(); asr = mk(); await asr.load(model, { device }); }
+      mark(`${curFile}: avvio`);
+      const segments = await asr.transcribe(await store.getBlob(r.id), (f) => say(`Trascrivo ${label} (${r.filename}): ${Math.round(f * 100)}% · ${asr.device === 'webgpu' ? 'GPU' : 'processore'}`), { device });
       if (!segments.length) { say(`${r.filename}: nessun parlato riconosciuto.`); continue; }
       await A.addTranscript(sid, { segments, recording_id: r.id, source: `local:${model.split('/').pop()}` });
       done++;

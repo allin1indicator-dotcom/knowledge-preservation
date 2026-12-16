@@ -65,10 +65,14 @@ export class LocalAsr {
     this.model = model; this.device = r.device;
   }
   // Returns segments for the whole recording; onProgress(fraction 0..1).
-  async transcribe(blob, onProgress = () => {}) {
+  // The WebAssembly heap only grows: on iPad the tab is killed when it gets too big, so the worker is restarted every few windows (model comes from the browser cache).
+  async transcribe(blob, onProgress = () => {}, opts = {}) {
+    this.onStatus('Decodifico l\'audio…', 'decodifica');
     const samples = await decode16k(blob);
     const windows = splitWindows(samples); const segments = [];
     for (let i = 0; i < windows.length; i++) {
+      if (i > 0 && i % 4 === 0 && this.model) { const m = this.model; this.worker?.terminate(); this.worker = null; this.model = null; this.pending.clear(); await this.load(m, opts); }
+      this.onStatus(`Trascrivo la parte ${i + 1}/${windows.length}`, `parte ${i + 1}/${windows.length}`);
       const part = samples.slice(windows[i].start, windows[i].end);
       const r = await this._call({ type: 'run', samples: part }, [part.buffer]);
       segments.push(...chunksToSegments(r.chunks, windows[i].start / SAMPLE_RATE));
