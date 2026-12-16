@@ -13,6 +13,7 @@ Regole:
 - "statement" è una parafrasi fedele in terza persona ("Il narratore racconta che…").
 - "segment_ids" elenca gli id dei segmenti (es. "s12") che sostengono l'elemento. Obbligatorio.
 - Procedimenti e saperi pratici: un elemento "procedure" con i passi in ordine nello statement.
+- Opinioni, giudizi e convinzioni del narratore: riportali come opinioni attribuite a lui (tipo "opinion" o "belief"), con le sue parole, senza ammorbidirli, giudicarli, correggerli o aggiungere contesto.
 - Ciò che è incerto, contraddittorio o da chiarire: elemento "open_question".
 - "confidence" = quanto il testo sostiene chiaramente l'elemento: high | medium | low.
 - Tipi ammessi: fact, experience, memory, event, person, place, relationship, skill, procedure, lesson, principle, opinion, hypothesis, belief, decision, historical_observation, recommendation, story, open_question.

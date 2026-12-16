@@ -122,7 +122,7 @@ try {
   await page.waitForSelector('text=Uva pronta');
   assert.equal(await page.locator('.badge.b-ai:has-text("Interpretazione AI")').count(), 2);
   const card1 = page.locator('.card:has(h3:has-text("Uva pronta"))');
-  await card1.locator('[data-act=review][data-s=confirmed]').click();
+  await card1.locator('[data-act=review][data-s=confirmed]').click(); // button label: «Fedele»
   await page.waitForSelector('h3:has-text("Uva pronta")', { state: 'detached' });
   const card2 = page.locator('.card:has(h3:has-text("Casa natale"))');
   await card2.locator('[data-act=correctForm]').click();

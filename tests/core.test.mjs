@@ -236,3 +236,8 @@ test('a recording can be linked to the question it answers', async () => {
   assert.equal(r.question_id, 'q-test');
   assert.equal((await ctx.a.mustGet('recordings', r.id)).question_id, 'q-test');
 });
+
+test('extraction prompt keeps opinions raw and attributed', async () => {
+  const { EXTRACTION_RULES } = await import('../app/js/prompts.js');
+  assert.match(EXTRACTION_RULES, /senza ammorbidirli, giudicarli, correggerli/);
+});
