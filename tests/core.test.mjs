@@ -458,3 +458,9 @@ test('extraction from the reviewed text: ids R1-s2 map back to the transcript; a
   assert.deepEqual(k.origin.basis, { cleanup_id: v.id, version: 1, corrections_applied: 1 });
   assert.equal(k.nature, 'ai_interpretation'); assert.equal(k.review.status, 'unreviewed');
 });
+
+import { TIPS } from '../app/js/tips.js';
+test('guide strips: every live state, every after-interview step and the consent screen have a short message', () => {
+  const need = ['live-start', 'live-question', 'live-recording', 'live-saved', 'consent', ...afterSteps({ consent: ALL }).map((x) => `after-${x.key}`)];
+  for (const k of need) { assert.ok(TIPS[k], k); assert.ok(TIPS[k].length <= 160, `${k} is too long for a 2-line strip`); }
+});

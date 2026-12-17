@@ -14,6 +14,7 @@ import { buildBook, bookBody, bookHtml, BOOK_CSS } from './book.js';
 import { slug } from './util.js';
 import { nextStep, afterSteps } from './nextstep.js';
 import { splitDuplicates } from './dedupe.js';
+import { TIPS } from './tips.js';
 import { LocalAsr, WHISPER_MODELS } from './asr.js';
 
 // ---------- setup ----------
@@ -106,16 +107,37 @@ async function updateStatus() {
 async function route() {
   const [view, id, sub, step] = (location.hash.slice(1) || 'home').split('/');
   current = view;
+  document.body.classList.toggle('focus', view === 'session' && sub === 'live');
+  document.body.classList.toggle('isrec', !!recorder?.questionId); // interview: only what is needed on a small screen
   document.querySelector('.top details.more')?.removeAttribute('open');
   document.querySelectorAll('.top nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#${view}`));
   updateStatus().catch(() => {});
-  try { await (views[view] || home)(id ? decodeURIComponent(id) : null, sub, step); } catch (e) { console.error(e); app.innerHTML = `<div class="card warnbox"><p>Errore: ${esc(e.message)}</p></div>`; }
+  try { await (views[view] || home)(id ? decodeURIComponent(id) : null, sub, step); placeTipbar(); } catch (e) { console.error(e); app.innerHTML = `<div class="card warnbox"><p>Errore: ${esc(e.message)}</p></div>`; }
 }
 const rerender = async () => { await route(); restoreRecUI(); };
+// ---- guide strip (bottom of guided screens): seen messages are remembered, a «Sono perso?» chip is always there ----
+const tipStore = { seen: () => { try { return JSON.parse(localStorage.getItem('kp.tips') || '[]'); } catch { return []; } }, off: () => localStorage.getItem('kp.tips.off') === '1' };
+function tipBar(key, helpHtml = '') {
+  const tip = TIPS[key];
+  if (!tip || tipStore.off()) return '';
+  const min = tipStore.seen().includes(key);
+  return `<div class="tipbar${min ? ' min' : ''}" data-tip="${key}"><div class="tipmain"><p class="tiptext">${esc(tip)}</p><p class="row"><button class="mini primary" data-act="tipOk" data-k="${key}">Ho capito</button><button class="mini" data-act="tipOff">Non mostrare più</button></p></div><button class="mini lost" data-act="lostOpen">Sono perso?</button><div class="lostsheet" hidden>${helpHtml}<p class="row"><button class="mini" data-act="tipShow" data-k="${key}">Rivedi il suggerimento</button><a class="btn mini" href="#guide">Apri la Guida</a><button class="mini" data-act="lostClose">Chiudi</button></p></div></div>`;
+}
+// The strip sits right above the fixed action bar (if any).
+function placeTipbar() {
+  const t = document.querySelector('.tipbar'); if (!t) return;
+  t.style.bottom = `${document.querySelector('.actionbar')?.offsetHeight || 0}px`;
+}
 addEventListener('hashchange', route);
 
 // Delegated events: data-act on buttons, data-form on forms.
 const ACT = {}; const FORM = {};
+ACT.tipOk = (el) => { const k = el.dataset.k; const l = tipStore.seen(); if (!l.includes(k)) localStorage.setItem('kp.tips', JSON.stringify([...l, k])); el.closest('.tipbar').classList.add('min'); };
+ACT.tipShow = (el) => { const t = el.closest('.tipbar'); const l = tipStore.seen().filter((x) => x !== el.dataset.k); localStorage.setItem('kp.tips', JSON.stringify(l)); t.classList.remove('min'); t.querySelector('.lostsheet').hidden = true; };
+ACT.tipOff = (el) => { localStorage.setItem('kp.tips.off', '1'); el.closest('.tipbar').remove(); toast('Suggerimenti spenti. Li riattivi da Impostazioni.'); };
+ACT.tipsReset = async () => { localStorage.removeItem('kp.tips.off'); localStorage.removeItem('kp.tips'); toast('Suggerimenti riattivati'); await rerender(); };
+ACT.lostOpen = (el) => { el.closest('.tipbar').querySelector('.lostsheet').hidden = false; placeTipbar(); };
+ACT.lostClose = (el) => { el.closest('.tipbar').querySelector('.lostsheet').hidden = true; };
 app.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
@@ -224,7 +246,7 @@ async function consentView(id, fromEnc) {
     <div class="card"><label for="f-method">Come è stato dato</label><select id="f-method" name="method">${opt({ verbal_recorded: 'A voce, registrato', written: 'Modulo firmato', verbal_witnessed: 'A voce, con testimone' }, history[0]?.method)}</select>
       <details><summary class="small">Prova e note (facoltativo)</summary>${field('decided_by', 'Chi ha deciso (se non il narratore)', '')}${field('evidence', 'Prova (es. nome file del modulo firmato o minuto della registrazione)')}${field('notes', 'Note (argomenti esclusi, condizioni)')}</details></div>
     <div class="actionbar"><button class="primary big">Salva e continua</button></div>
-  </form>
+  </form>${tipBar('consent')}
   ${history.length ? `<details class="card"><summary>Storia (${history.length})</summary>${history.map((c) => `<p class="small">${new Date(c.given_at).toLocaleString('it')} · ${esc(c.recorded_by)} · ${Object.entries(c.scopes).filter(([, v]) => v).map(([k]) => esc(CONSENT_SCOPES[k])).join(', ') || 'nessuno'}</p>`).join('')}</details>` : ''}</div>`;
 }
 FORM.consentGo = async (f, d) => {
@@ -620,8 +642,16 @@ async function session(id, sub, stepParam) {
       ${steps.map((st, i) => `<details class="step ${st.state}" ${st.key === want ? 'open' : ''}><summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted">${esc(st.note)}</span></span><span class="who who-${st.who}">${{ app: 'App', ai: 'Assistente', you: 'Tu' }[st.who]}</span><span class="badge">${badge[st.state]}</span></summary><div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
   };
   if (!['all', 'live', 'after'].includes(sub)) { app.innerHTML = hubHtml(); return; }
-  if (sub === 'live') { app.innerHTML = liveHtml(); restoreRecUI(); return; }
-  if (sub === 'after') { app.innerHTML = afterHtml(); return; }
+  const lostHelp = `<p><b>Cosa fare ora:</b> ${esc(next.text)}</p><p><a class="btn primary mini" href="${nextHref}">${esc(next.cta)} →</a></p>`;
+  if (sub === 'live') {
+    const rec = !!recorder?.questionId;
+    const key = !consent.record_audio ? '' : !liveStarted() ? 'live-start' : rec ? 'live-recording' : savedRec ? 'live-saved' : order.some((o) => !asked[o.q.id]) ? 'live-question' : '';
+    app.innerHTML = liveHtml() + tipBar(key, lostHelp); restoreRecUI(); return;
+  }
+  if (sub === 'after') {
+    const want = stepParam || (next.go.startsWith('after:') ? next.go.split(':')[1] : '');
+    app.innerHTML = afterHtml() + tipBar(`after-${want}`, lostHelp); return;
+  }
   app.innerHTML = `
   <p class="small"><a href="#session/${esc(id)}">← Sessione ${s.number}</a> · <a href="#person/${esc(p.id)}">${esc(p.name)}</a></p>
   <h1>Sessione ${s.number}: ${esc(s.title)}</h1>
@@ -665,7 +695,7 @@ const hl = (text, needle) => {
 };
 // The sentence of the corrected text around the AI's word, and the draft segment (with its time) where Whisper heard the original word.
 function reviewContext(v, ctx, heardWord, rightWord) {
-  const sentences = v.text.split(/\n+/).flatMap((para) => para.replace(/^\s*\[[^\]]*\]\s*/, '').split(/(?<=[.!?…])\s+/));
+  const sentences = v.text.split(/\n+/).flatMap((para) => (para.replace(/^\s*\[[^\]]*\]\s*/, '').match(/[^.!?…]+[.!?…]*/g) || []).map((x) => x.trim()).filter(Boolean));
   const rn = (rightWord || '').replace(/\s*\[\?\]\s*$/, '').toLowerCase();
   const fixed = rn ? sentences.find((x) => x.toLowerCase().includes(rn)) : null;
   let heard = null;
@@ -1261,6 +1291,7 @@ FORM.deletePerson = async (f, d) => {
 async function settingsView() {
   app.innerHTML = `
   <h1>Impostazioni</h1>
+  <div class="card"><h2>Suggerimenti guida</h2><p class="small muted">Le strisce in basso che spiegano cosa fare. Se le hai spente o chiuse, qui le riattivi.</p><button data-act="tipsReset">Riattiva i suggerimenti</button></div>
   <form class="card" data-form="settings">
     ${field('actor', 'Il tuo nome (compare nel registro e nelle revisioni)', settings.actor)}
     <h2>Servizi AI facoltativi</h2>
@@ -1283,7 +1314,7 @@ async function guide() {
   <h1>Guida</h1>
   <p class="row"><button data-act="guideGo" data-to="guide-path">Come si usa l'app (9 passi)</button><button data-act="guideGo" data-to="guide-rules">Come condurre l'intervista (8 regole)</button></p>
   <div class="card" id="guide-path"><h2>Come si usa l'app, passo per passo</h2>
-    <p class="small muted">Segui l'ordine. La pagina della sessione ha in cima «<b>Cosa fare ora</b>» con un solo pulsante, e due modalità: <b>Intervista</b> (una domanda per volta, a una mano, anche da telefono) e <b>Dopo l'intervista</b> (elenco numerato: trascrivi, correggi, rivedi, estrai, libro). «Vista completa» mostra tutto in una pagina. Dopo ogni risposta registrata compaiono <b>Aggiungi</b> (un'altra registrazione, la prima resta), <b>Rifai</b> (nuova versione: la precedente diventa «prova», con «Annulla») e, sotto «Altro…», <b>Elimina</b>.</p>
+    <p class="small muted">Segui l'ordine. La pagina della sessione ha in cima «<b>Cosa fare ora</b>» con un solo pulsante, e due modalità: <b>Intervista</b> (una domanda per volta, a una mano, anche da telefono) e <b>Dopo l'intervista</b> (elenco numerato: trascrivi, correggi, rivedi, estrai, libro). «Vista completa» mostra tutto in una pagina. In basso compaiono suggerimenti brevi («Ho capito»); «Sono perso?» dice cosa fare e riapre il suggerimento. Dopo ogni risposta registrata compaiono <b>Aggiungi</b> (un'altra registrazione, la prima resta), <b>Rifai</b> (nuova versione: la precedente diventa «prova», con «Annulla») e, sotto «Altro…», <b>Elimina</b>.</p>
     ${step(1, 'Crea la persona e il profilo', '<a href="#home">Persone</a> → Nuova persona → Profilo', 'Compila il profilo <b>prima</b> di registrare: luogo di nascita, luoghi, mestieri e soprattutto <b>«Nomi da riconoscere»</b> (familiari, animali, paesi, soprannomi). Servono a correggere i nomi che il motore sbaglia.', chip('Salva profilo'))}
     ${step(2, 'Registra i consensi', 'Persone → persona → «Registra il consenso» (schermata dedicata, interruttori grandi, «Salva e continua»)', 'Registrare, trascrivere, elaborazione AI, condivisione. Senza il consenso l\'app blocca il passo corrispondente.', chip('Salva consenso'))}
     ${step(3, 'Apri la sessione e rispondi alle domande', 'Sessione → «1 · Intervista» (o «Vista completa» → colonna «1. Intervista»)', 'Ogni domanda ha i pulsanti qui sotto. Sotto la domanda compaiono le sue risposte con l\'anteprima del testo.', `${chip('● Rispondi')} registra la risposta e la collega alla domanda<br>${chip('● Seconda versione')} rifà la risposta senza cancellare la prima<br>${chip('Fatta')} ${chip('Salta')} segnano la domanda; ${chip('Riapri')} annulla un tocco sbagliato`)}

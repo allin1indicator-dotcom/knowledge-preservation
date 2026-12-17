@@ -58,7 +58,7 @@ export async function transcribeWithOpenAI({ apiKey, blob, filename, model = DEF
   const j = await res.json();
   const segments = j.segments?.length
     ? j.segments.map((s, i) => ({ id: `s${i + 1}`, start: s.start, end: s.end, speaker: '', text: s.text.trim() }))
-    : String(j.text || '').split(/(?<=[.!?])\s+/).reduce((acc, sent) => {
+    : (String(j.text || '').match(/[^.!?]+[.!?]*/g) || []).map((x) => x.trim()).filter(Boolean).reduce((acc, sent) => {
       const last = acc[acc.length - 1];
       if (last && last.text.length < 400) last.text += ' ' + sent; else acc.push({ id: `s${acc.length + 1}`, start: null, end: null, speaker: '', text: sent });
       return acc;

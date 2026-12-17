@@ -21,6 +21,7 @@ execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequen
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const ctx = await browser.newContext({ acceptDownloads: true, permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
 const page = await ctx.newPage();
+await page.addInitScript(() => { if (!localStorage.getItem('kp.tips.test')) localStorage.setItem('kp.tips.off', '1'); }); // guide strips off, except in their own test
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -398,6 +399,8 @@ try {
   await shot('ipad-live-side.png');
 
   step('top bar: Altro menu on phone, all voices on wide screens');
+  await page.goto(`${BASE}#home`);
+  await page.waitForSelector('.top');
   assert.equal(await page.locator('.top nav a.wide').first().isVisible(), true);
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.locator('.top nav a.wide').first().isVisible(), false);
@@ -464,6 +467,34 @@ try {
   await page.click('[data-act=exrImport]');
   await page.waitForFunction(() => /importati/.test(document.querySelector('#toast').textContent));
   assert.match(await page.locator('#toast').textContent(), /1 elementi importati, 0 scartati/);
+
+  step('interview focus mode and guide strips: menu hidden during the interview, strip remembered, «Sono perso?» sheet, off and back on');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => { localStorage.setItem('kp.tips.test', '1'); localStorage.removeItem('kp.tips.off'); localStorage.removeItem('kp.tips'); });
+  await page.goto(`${BASE}#home`);
+  await page.click('a.card:has-text("Giuseppe Rossi")');
+  await page.click('a.card[href^="#session/"]');
+  await page.waitForSelector('h1:has-text("Sessione 1")');
+  assert.equal(await page.locator('.top').isVisible(), true); // the hub keeps the menu
+  await page.evaluate(() => { location.hash = location.hash + '/live'; });
+  await page.waitForSelector('.tipbar');
+  assert.equal(await page.locator('.top').isVisible(), false); // focus mode
+  assert.equal(await page.locator('.statusbar').isVisible(), false);
+  assert.match(await page.locator('.tipbar .tiptext').textContent(), /Rispondi|Inizia/);
+  await page.click('.tipbar [data-act=tipOk]');
+  assert.equal(await page.locator('.tipbar .tiptext').isVisible(), false);
+  await page.reload(); await page.waitForSelector('.tipbar.min', { state: 'attached' }); // remembered
+  await page.click('.tipbar .lost');
+  assert.match(await page.locator('.lostsheet').textContent(), /Cosa fare ora/);
+  await page.click('.lostsheet [data-act=tipShow]');
+  assert.equal(await page.locator('.tipbar .tiptext').isVisible(), true);
+  await shot('phone-tipbar.png');
+  await page.click('.tipbar [data-act=tipOff]');
+  assert.equal(await page.locator('.tipbar').count(), 0);
+  await page.goto(`${BASE}#settings`);
+  await page.click('[data-act=tipsReset]');
+  await page.evaluate(() => { location.hash = location.hash.replace('settings', 'home'); });
+  await page.evaluate(() => { localStorage.setItem('kp.tips.off', '1'); });
 
   step('load failure: a broken code file shows a way out, not an endless «Caricamento…»');
   const ctxBad = await browser.newContext({ serviceWorkers: 'block' });

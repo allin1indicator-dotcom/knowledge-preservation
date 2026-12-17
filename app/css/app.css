@@ -124,3 +124,18 @@ details.more>div{position:absolute;right:0;top:100%;z-index:6;background:var(--b
 .steps3{margin:6px 0 0;font-size:17px;line-height:1.7}
 .who{flex:none;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
 .who-ai{border-color:#d97757;color:#d97757}.who-you{border-color:var(--ok);color:var(--ok)}
+
+/* Interview focus mode, recording band, guide strip */
+body.focus .top,body.focus .statusbar,body.focus footer{display:none!important}
+body.isrec main{border-top:8px solid var(--bad)}
+body.isrec .livecard .rec{font-size:52px}
+.tipbar{position:fixed;left:0;right:0;z-index:3;background:color-mix(in srgb,var(--accent) 12%,var(--card));border-top:2px solid var(--accent);padding:8px 14px}
+.tipbar .tiptext{margin:0 0 6px;font-size:15px;line-height:1.35}
+.tipbar .row{margin:0}
+.tipbar .lost{position:absolute;right:10px;top:-34px;background:var(--card);border:1px solid var(--line);border-radius:999px;font-size:14px;min-height:34px}
+.tipbar.min{background:none;border:0;padding:0;height:0}
+.tipbar.min .tipmain{display:none}
+.tipbar .lostsheet{position:absolute;left:0;right:0;bottom:100%;background:var(--card);border-top:2px solid var(--accent);padding:12px 14px;box-shadow:0 -6px 16px rgba(0,0,0,.15)}
+.tipbar .lostsheet[hidden]{display:none}
+main:has(.tipbar:not(.min)){padding-bottom:230px}
+.tipbar .mini.primary{color:#fff}
