@@ -6,7 +6,7 @@ import { parseTranscript, segmentsToVtt } from '../app/js/transcript.js';
 import { createZip, readZip } from '../app/js/zip.js';
 import { encryptBytes, decryptBytes } from '../app/js/crypto-box.js';
 import { buildPlan, suggestFollowUps, eventsLived } from '../app/js/interview.js';
-import { buildExtractionPrompt, buildCleanupPrompt, parseJsonAnswer } from '../app/js/prompts.js';
+import { buildExtractionPrompt, buildCleanupPrompt, buildQuestionPrompt, parseJsonAnswer } from '../app/js/prompts.js';
 import { sha256Hex, recordingFileName } from '../app/js/util.js';
 
 const ALL = { record_audio: true, transcribe: true, ai_processing: true, share_family: true };
@@ -402,4 +402,10 @@ test('JSON answer pasted from a rendered chat (no code block): trailing backslas
   assert.match(r.questions[0].why, /cascina/);
   assert.deepEqual(parseJsonAnswer('Ecco:\n```json\n{"a":1}\n```\nFine'), { a: 1 }); // still fine with a normal code block
   assert.throws(() => parseJsonAnswer('niente json qui'), /Nessun JSON/);
+});
+
+test('question and extraction prompts end by asking for one code block; unreadable answers explain what to do', () => {
+  assert.match(buildQuestionPrompt({ person: { name: 'G' } }), /UN SOLO blocco di codice[^\n]*\n?$/);
+  assert.match(buildExtractionPrompt({ person: { name: 'G' }, segments: parseTranscript(TRANSCRIPT).segments }), /UN SOLO blocco di codice[^\n]*$/);
+  assert.throws(() => parseJsonAnswer('Ecco le domande, buon lavoro'), /blocco di codice/);
 });

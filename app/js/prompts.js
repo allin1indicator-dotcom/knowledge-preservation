@@ -24,12 +24,14 @@ export function segmentsToText(segments) {
   return segments.map((s) => `[${s.id}${s.start != null ? ' ' + fmtTime(s.start) : ''}] ${s.speaker || 'NAR'}: ${s.text}`).join('\n');
 }
 
+// Repeated at the end of the prompt: assistants follow the last instruction best, and a code block is what survives copy and paste.
+const JSON_REMINDER = '\n\nRicorda: rispondi con UN SOLO blocco di codice (tipo json) da copiare, senza testo prima o dopo.';
 export function buildExtractionPrompt({ person, session, segments }) {
   const ctx = [
     `Narratore: ${person?.name || 'sconosciuto'}${person?.birth_year ? `, nato nel ${person.birth_year}` : ''}${person?.birthplace ? ` a ${person.birthplace}` : ''}.`,
     session?.date ? `Sessione del ${session.date}${session?.title ? `: ${session.title}` : ''}.` : '',
   ].filter(Boolean).join('\n');
-  return `${EXTRACTION_RULES}\n\nCONTESTO\n${ctx}\n\nTRASCRIZIONE (id segmento, tempo, parlante, testo)\n${segmentsToText(segments)}`;
+  return `${EXTRACTION_RULES}\n\nCONTESTO\n${ctx}\n\nTRASCRIZIONE (id segmento, tempo, parlante, testo)\n${segmentsToText(segments)}${JSON_REMINDER}`;
 }
 
 export const CLEANUP_RULES = `Ciao, ti chiedo un aiuto con cura. Qui sotto c'è la bozza di una testimonianza orale: l'ha scritta un riconoscimento vocale e contiene errori. È la voce di una persona vera, quindi ti chiedo di sistemarla con rispetto, senza cambiare ciò che ha detto.
@@ -93,7 +95,7 @@ export function buildQuestionPrompt({ person, knownItems = [], openQuestions = [
   ].filter(([, v]) => v && String(v).trim()).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('\n');
   const known = knownItems.slice(0, 60).map((k) => `- [${k.type}] ${k.title}`).join('\n');
   const open = openQuestions.slice(0, 20).map((x) => `- ${x}`).join('\n');
-  return `${QUESTION_RULES}\n\nPROFILO\n${profile || '(vuoto)'}\n\nGIÀ RACCOLTO\n${known || '(nulla)'}\n\nDA RIPRENDERE\n${open || '(nulla)'}\n\nFOCUS DELLA PROSSIMA SESSIONE\n${focus || 'libero'}\nGenera 15-25 domande.`;
+  return `${QUESTION_RULES}\n\nPROFILO\n${profile || '(vuoto)'}\n\nGIÀ RACCOLTO\n${known || '(nulla)'}\n\nDA RIPRENDERE\n${open || '(nulla)'}\n\nFOCUS DELLA PROSSIMA SESSIONE\n${focus || 'libero'}\nGenera 15-25 domande.${JSON_REMINDER}`;
 }
 
 // Parse an LLM answer: tolerate code fences and leading/trailing prose.
@@ -109,7 +111,7 @@ export function parseJsonAnswer(text) {
     const a = src.indexOf('{'); const b = src.lastIndexOf('}');
     if (a >= 0 && b > a) { try { return JSON.parse(src.slice(a, b + 1)); } catch { /* try the next form */ } }
   }
-  throw new SyntaxError('Nessun JSON valido nella risposta');
+  throw new SyntaxError('Nessun JSON valido nella risposta. Se l\'hai copiata dalla chat e non dal riquadro di codice, chiedi all\'assistente di rimandarla in un blocco di codice.');
 }
 
 export function fmtTime(sec) {

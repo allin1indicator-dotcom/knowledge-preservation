@@ -44,6 +44,9 @@ const field = (name, label, value = '', type = 'text', extra = '') => `<div><lab
 const area = (name, label, value = '', extra = '') => `<div><label for="${fid(name, extra)}">${esc(label)}</label><textarea ${/\bid="/.test(extra) ? '' : `id="f-${name}" `}name="${name}" ${extra}>${esc(value)}</textarea></div>`;
 // Every «Registra il consenso» link opens the dedicated screen and remembers where to come back to.
 const consentHref = (pid, from) => `#person/${encodeURIComponent(pid)}/consent/${encodeURIComponent(from || `person/${pid}`)}`;
+// Fallback when an assistant answers in plain chat text instead of a copyable code block.
+const FIX_PHRASE = 'Rimandami la risposta dentro un unico blocco di codice (tipo json), senza testo prima o dopo.';
+const fixHint = '<p class="small muted">Non vedi un riquadro con «Copia»? <button type="button" class="mini" data-act="copyFixPhrase">Copia la frase da inviare all\'assistente</button></p>';
 const check = (name, label, on) => `<label class="check"><input type="checkbox" name="${name}"${on ? ' checked' : ''}> ${esc(label)}</label>`;
 const formData = (form) => Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
 
@@ -54,7 +57,7 @@ function toast(msg, ms = 3500) {
 }
 
 async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast('Copiato. Incollalo nell\'app Claude.'); return true; } catch { toast('Copia non riuscita: seleziona il testo e copialo a mano.'); return false; }
+  try { await navigator.clipboard.writeText(text); toast('Copiato.'); return true; } catch { toast('Copia non riuscita: seleziona il testo e copialo a mano.'); return false; }
 }
 
 function download(blob, name) {
@@ -271,7 +274,7 @@ async function person(id, sub, fromEnc) {
       ${field('focus', 'Su cosa concentrarsi nella prossima sessione', '', 'text', 'id="qfocus"')}
       <p class="row"><button data-act="qPrompt" data-id="${esc(id)}">Prepara richiesta e copia</button>${settings.anthropicKey ? `<button data-act="qApi" data-id="${esc(id)}">Genera con Claude (API)</button>` : ''}</p>
       <pre id="qprompt" hidden></pre>
-      ${area('answer', 'Incolla qui la risposta (il riquadro da copiare; altrimenti copia tutto il testo)', '', 'id="qanswer"')}
+      ${area('answer', 'Incolla qui la risposta (copiata dal riquadro di codice)', '', 'id="qanswer"')}${fixHint}
       <p><button data-act="qImport" data-id="${esc(id)}">Importa domande</button></p>
     </details>
   </div>`; return; }
@@ -337,6 +340,7 @@ ACT.qPrompt = async (el) => {
   const pre = document.getElementById('qprompt'); pre.hidden = false; pre.textContent = text;
   await copy(text);
 };
+ACT.copyFixPhrase = async () => { await copy(FIX_PHRASE); toast('Copiata: incollala nella chat dell\'assistente e invia'); };
 ACT.qImport = async (el) => {
   const j = parseJsonAnswer(document.getElementById('qanswer').value);
   const qs = j.questions || [];
@@ -472,7 +476,7 @@ async function session(id, sub, stepParam) {
     ${trs.length ? trs.map((t) => `<div class="q"><b>Trascrizione ${esc(t.id.slice(-6))}</b> (${t.segments.length} segmenti)${snap.knowledge.some((k) => k.transcript_id === t.id) ? '' : '<p class="muted small">Nessuna conoscenza estratta per questa registrazione.</p>'}
       <p class="row"><button data-act="exPrompt" data-id="${esc(t.id)}">Prepara richiesta per Claude e copia</button>${settings.anthropicKey ? `<button data-act="exApi" data-id="${esc(t.id)}">Estrai con Claude (API)</button>` : ''}</p>
       <pre id="exprompt-${esc(t.id)}" hidden></pre>
-      ${area(`ans-${t.id}`, 'Incolla qui la risposta (il riquadro da copiare; altrimenti copia tutto il testo)', '', `id="exans-${esc(t.id)}"`)}
+      ${area(`ans-${t.id}`, 'Incolla qui la risposta (copiata dal riquadro di codice)', '', `id="exans-${esc(t.id)}"`)}${fixHint}
       <p><button data-act="exImport" data-id="${esc(t.id)}">Importa risposta</button></p></div>`).join('') : '<p class="muted">Serve prima una trascrizione.</p>'}
     ${!consent.ai_processing ? '<p class="small muted">L\'estrazione con AI richiede il consenso «Usare strumenti AI». Senza, inserisci gli elementi a mano qui sotto.</p>' : ''}
     <details><summary>Aggiungi un elemento a mano</summary>

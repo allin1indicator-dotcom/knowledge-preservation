@@ -1,6 +1,7 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
 
+- 2026-12-17: se l'assistente risponde in chat e non in un riquadro di codice: i prompt di domande ed estrazione ripetono in fondo «UN SOLO blocco di codice»; sotto le caselle di incolla il pulsante «Copia la frase da inviare all'assistente» (chiede di rimandare la risposta in un blocco di codice); l'errore di lettura lo spiega.
 - 2026-12-17: risposte JSON incollate da una chat senza riquadro di codice (barre `\\` a fine riga, `&#x20;`, escape markdown) ora si leggono (test che riproduceva l'errore); i prompt di domande ed estrazione chiedono un solo blocco di codice da copiare; kit e PDF rigenerati.
 - 2026-12-17: passo «Correggi con l'AI» più semplice: riquadro «Come funziona» (una frase + i 3 passi, gli stessi ①②③ richiamati sotto), tolte le spiegazioni superflue.
 - 2026-12-17: app bloccata su «Caricamento…» da telefono: causa probabile, moduli nuovi e vecchi mescolati dalla cache HTTP (ora il service worker riscarica sempre, `kp-v22`); se il codice non parte compare «L'app non si è caricata» con «Riprova» e «Ripristina l'app» (i dati non si toccano) e il messaggio d'errore; PDF del kit rigenerato.
