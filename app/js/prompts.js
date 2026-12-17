@@ -16,7 +16,7 @@ Regole:
 - Ciò che è incerto, contraddittorio o da chiarire: elemento "open_question".
 - "confidence" = quanto il testo sostiene chiaramente l'elemento: high | medium | low.
 - Tipi ammessi: ${TYPES}.
-Rispondi SOLO con JSON valido, senza testo prima o dopo, in questa forma:
+Rispondi SOLO con JSON valido, dentro UN SOLO blocco di codice (tre apici inversi, tipo json) da copiare, senza testo prima o dopo, in questa forma:
 {"items":[{"type":"…","title":"…","statement":"…","quote":"…","segment_ids":["s1"],"people":["…"],"places":["…"],"period":"…","tags":["…"],"confidence":"medium"}],
  "follow_up_questions":["domande aperte, non suggestive, per la prossima sessione"]}`;
 
@@ -80,7 +80,7 @@ Regole:
 - Per ogni sapere pratico: domande per ricostruire il procedimento passo per passo, errori tipici, segnali di riuscita, da chi è stato imparato.
 - Includere 3 domande per riprendere argomenti rimasti aperti.
 - Tono rispettoso, adatto a una persona anziana; dare del lei salvo indicazione contraria.
-Rispondi SOLO con JSON valido: {"questions":[{"area":"…","text":"…","why":"perché è utile"}]}`;
+Rispondi SOLO con JSON valido, dentro UN SOLO blocco di codice (tre apici inversi, tipo json) da copiare, senza testo prima o dopo: {"questions":[{"area":"…","text":"…","why":"perché è utile"}]}`;
 
 export function buildQuestionPrompt({ person, knownItems = [], openQuestions = [], focus = '' }) {
   const p = person || {};
@@ -97,11 +97,18 @@ export function buildQuestionPrompt({ person, knownItems = [], openQuestions = [
 }
 
 // Parse an LLM answer: tolerate code fences and leading/trailing prose.
+// Chat apps often break JSON when it is copied from the rendered page instead of a code block: «\» at the end of lines, &#x20; for spaces, markdown escapes like \_ .
+const unmangle = (t) => t
+  .replace(/&#x20;|&#32;|&nbsp;|\u00a0/gi, ' ')
+  .replace(/\\[ \t]*\n/g, '\n')
+  .replace(/\\([^"\\/bfnrtu])/g, '$1');
 export function parseJsonAnswer(text) {
   const t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
-  try { return JSON.parse(t); } catch { /* fall through */ }
-  const a = t.indexOf('{'); const b = t.lastIndexOf('}');
-  if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));
+  for (const src of [t, unmangle(t)]) {
+    try { return JSON.parse(src); } catch { /* try the next form */ }
+    const a = src.indexOf('{'); const b = src.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { return JSON.parse(src.slice(a, b + 1)); } catch { /* try the next form */ } }
+  }
   throw new SyntaxError('Nessun JSON valido nella risposta');
 }
 

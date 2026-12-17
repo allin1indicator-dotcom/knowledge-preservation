@@ -17,7 +17,7 @@ Regole:
 - Ciò che è incerto, contraddittorio o da chiarire: elemento "open_question".
 - "confidence" = quanto il testo sostiene chiaramente l'elemento: high | medium | low.
 - Tipi ammessi: fact, experience, memory, event, person, place, relationship, skill, procedure, lesson, principle, opinion, hypothesis, belief, decision, historical_observation, recommendation, story, open_question.
-Rispondi SOLO con JSON valido, senza testo prima o dopo, in questa forma:
+Rispondi SOLO con JSON valido, dentro UN SOLO blocco di codice (tre apici inversi, tipo json) da copiare, senza testo prima o dopo, in questa forma:
 {"items":[{"type":"…","title":"…","statement":"…","quote":"…","segment_ids":["s1"],"people":["…"],"places":["…"],"period":"…","tags":["…"],"confidence":"medium"}],
  "follow_up_questions":["domande aperte, non suggestive, per la prossima sessione"]}
 

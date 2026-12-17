@@ -393,3 +393,13 @@ test('cleanup parser ignores greetings and comments outside the code block', () 
   assert.equal(r.text, '[R1-s1] Sono nato a Cerreto.');
   assert.equal(r.doubts.length, 1); assert.deepEqual(r.names.map((n) => n.name), ['Cerreto']);
 });
+
+test('JSON answer pasted from a rendered chat (no code block): trailing backslashes and &#x20; are tolerated', () => {
+  const garbled = '{\\\n&#x20; "questions": [\\\n&#x20;   {\\\n&#x20;     "area": "La villa di Lomagna",\\\n&#x20;     "text": "Mi racconta com\'era fatta la villa?",\\\n&#x20;     "why": "Ricostruire il luogo (es. \\_cascina\\_)."\\\n&#x20;   }\\\n&#x20; ]\\\n}';
+  const r = parseJsonAnswer(garbled);
+  assert.equal(r.questions.length, 1);
+  assert.equal(r.questions[0].area, 'La villa di Lomagna');
+  assert.match(r.questions[0].why, /cascina/);
+  assert.deepEqual(parseJsonAnswer('Ecco:\n```json\n{"a":1}\n```\nFine'), { a: 1 }); // still fine with a normal code block
+  assert.throws(() => parseJsonAnswer('niente json qui'), /Nessun JSON/);
+});

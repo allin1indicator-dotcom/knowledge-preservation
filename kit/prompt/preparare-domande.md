@@ -11,7 +11,7 @@ Regole:
 - Per ogni sapere pratico: domande per ricostruire il procedimento passo per passo, errori tipici, segnali di riuscita, da chi è stato imparato.
 - Includere 3 domande per riprendere argomenti rimasti aperti.
 - Tono rispettoso, adatto a una persona anziana; dare del lei salvo indicazione contraria.
-Rispondi SOLO con JSON valido: {"questions":[{"area":"…","text":"…","why":"perché è utile"}]}
+Rispondi SOLO con JSON valido, dentro UN SOLO blocco di codice (tre apici inversi, tipo json) da copiare, senza testo prima o dopo: {"questions":[{"area":"…","text":"…","why":"perché è utile"}]}
 
 PROFILO
 <incolla la scheda persona>
