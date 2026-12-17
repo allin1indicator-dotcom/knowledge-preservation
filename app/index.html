@@ -27,6 +27,19 @@
 <main id="app"><p class="muted">Caricamento…</p></main>
 <footer class="muted small" style="text-align:center;padding:24px 16px 72px">© 2026 Riccardo Frigerio · Tutti i diritti riservati<span id="ver"></span></footer>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="js/ui.js"></script>
+<script>
+// If the app code does not start, show a way out instead of an endless «Caricamento…». Saved data (IndexedDB) is never touched.
+function kpFail(why) {
+  const m = document.getElementById('app'); if (!m || window.__kpReady) return;
+  m.innerHTML = '<div class="card warnbox"><h2>L\'app non si è caricata</h2><p>I tuoi dati sono al sicuro sul dispositivo. Prova prima «Riprova»; se non basta, «Ripristina l\'app» riscarica il codice senza toccare i dati.</p><p class="small muted" id="kpwhy"></p><p class="row"><button class="primary" onclick="location.reload()">Riprova</button><button onclick="kpReset()">Ripristina l\'app</button></p></div>';
+  document.getElementById('kpwhy').textContent = why || '';
+}
+async function kpReset() {
+  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch (e) { /* reload anyway */ }
+  location.reload();
+}
+setTimeout(() => kpFail('Il caricamento è durato troppo.'), 10000);
+</script>
+<script type="module">import('./js/ui.js').catch((e) => kpFail(`${e.name}: ${e.message}`));</script>
 </body>
 </html>

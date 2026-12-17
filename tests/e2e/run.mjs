@@ -444,6 +444,16 @@ try {
   await page.waitForSelector('h1:has-text("Persone")');
   assert.equal(await page.locator('a.card:has-text("Maria Bianchi")').count(), 0);
 
+
+  step('load failure: a broken code file shows a way out, not an endless «Caricamento…»');
+  const ctxBad = await browser.newContext({ serviceWorkers: 'block' });
+  const bad = await ctxBad.newPage();
+  await bad.route('**/js/ui.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "import { nothingHere } from './cleanup.js';" }));
+  await bad.goto(BASE);
+  await bad.waitForSelector('#kpwhy:not(:empty)');
+  assert.match(await bad.locator('#kpwhy').textContent(), /SyntaxError/);
+  assert.equal(await bad.locator('button:has-text("Ripristina l\'app")').count(), 1);
+  await ctxBad.close();
   assert.deepEqual(errors.filter((e) => !/favicon/.test(e)), []);
   console.log('E2E OK');
 } catch (e) {

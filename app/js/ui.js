@@ -1251,6 +1251,7 @@ async function guide() {
 
 // ---------- start ----------
 if (persistent) IDBStore.persist();
+window.__kpReady = true;
 route();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   // A page opened before an update keeps running the old code: tell the person and offer one tap to reload.
