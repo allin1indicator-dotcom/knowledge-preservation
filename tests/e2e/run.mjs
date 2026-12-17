@@ -48,21 +48,29 @@ try {
   await page.waitForSelector('[data-act=recStart]');
   assert.equal(await page.isDisabled('[data-act=recStart]'), true);
   await page.goBack(); await page.goBack();
-  await page.waitForSelector('form[data-form=consent]');
+  await page.waitForSelector('.statuslines');
+  assert.match(await page.locator('.statuslines').textContent(), /Consenso: nessuno/);
+  assert.equal(await page.locator('form').count(), 0); // slim page: no forms, only status, next step, sessions and links
 
   step('consent');
-  for (const s of ['record_audio', 'transcribe', 'ai_processing', 'share_family']) await page.check(`form[data-form=consent] input[name=${s}]`);
-  await page.click('form[data-form=consent] button.primary');
-  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Consenso'));
+  await page.click('a.btn:has-text("Consenso")');
+  await page.click('form[data-form=consentGo] summary:has-text("Video e condivisione")');
+  for (const s of ['record_audio', 'transcribe', 'ai_processing', 'share_family']) await page.check(`form[data-form=consentGo] input[name=${s}]`);
+  await page.click('form[data-form=consentGo] .actionbar button');
+  await page.waitForSelector('.statuslines >> text=Registrare audio'); // back on the slim person page
 
   step('profile personalizes plan');
+  await page.click('a.btn:has-text("Profilo")');
   await page.fill('form[data-form=profile] input[name=professions]', 'muratore');
   await page.fill('form[data-form=profile] input[name=skills]', 'fare il vino');
   await page.click('form[data-form=profile] button.primary');
+  await page.waitForSelector('.statuslines');
+  await page.click('a.btn:has-text("Piano e domande")');
   await page.waitForSelector('text=Mi spiega, passo per passo, come si fa fare il vino?', { state: 'attached' });
   assert.ok(await page.locator('text=Seconda guerra mondiale').count() > 0);
 
   step('session: questions and follow-ups');
+  await page.click('p.small a:has-text("Giuseppe Rossi")'); // back from the plan screen to the person page
   await page.click('a.card[href^="#session/"]');
   await page.waitForSelector('h1:has-text("Sessione 1")');
   await page.evaluate(() => { location.hash += '/all'; });
@@ -194,6 +202,7 @@ try {
   step('family book from reviewed knowledge');
   await page.click('.top nav a[href="#home"]');
   await page.click('a.card:has-text("Giuseppe Rossi")');
+  await page.click('a.btn:has-text("Altro")');
   await page.click('a.btn:has-text("Libro")');
   await page.waitForSelector('.book h2:has-text("1.")');
   assert.ok(await page.locator('.book blockquote, .book .bk-item').count() > 0);
@@ -286,8 +295,37 @@ try {
   await page.waitForTimeout(1500);
   await shot('phone-live-recording.png');
   await page.click('.actionbar [data-act=qRecStop]');
+  await page.waitForSelector('.savedcard'); // saved screen: the answered question on top, actions, then «Avanti»
+  assert.match(await page.locator('.savedcard').textContent(), /Domanda 1 di .*Risposta salvata ✓/);
+  assert.equal(await page.locator('.savedcard audio').count(), 1);
+  assert.match(await page.locator('.actionbar [data-act=liveNext]').textContent(), /Avanti: domanda 2/);
+  await shot('phone-saved.png'); await noOverflow();
+  // Rifai: new version, the previous one is marked as test (kept) and the mark can be undone
+  await page.click('.savedcard [data-redo]');
+  await page.waitForSelector('.actionbar [data-act=qRecStop]');
+  await page.waitForTimeout(1200);
+  await page.click('.actionbar [data-act=qRecStop]');
+  await page.waitForSelector('.savedcard >> text=segnata come «prova»');
+  assert.match(await page.locator('.savedcard').textContent(), /2 registrazioni/);
+  await page.click('.savedcard [data-act=redoUndo]');
+  await page.waitForFunction(() => !document.querySelector('.savedcard')?.textContent.includes('segnata come «prova»'));
+  // Aggiungi: one more recording, the others stay
+  await page.click('.savedcard button:has-text("Aggiungi")');
+  await page.waitForSelector('.actionbar [data-act=qRecStop]');
+  await page.waitForTimeout(1200);
+  await page.click('.actionbar [data-act=qRecStop]');
+  await page.waitForSelector('.savedcard >> text=3 registrazioni');
+  // Elimina: three deliberate steps
+  await page.click('.savedcard summary:has-text("Altro")');
+  await page.click('.savedcard [data-act=delRecStart]');
+  assert.equal(await page.locator('.savedcard .dt-go').isDisabled(), true);
+  await page.check('.savedcard .dt-chk');
+  await page.fill('.savedcard .dt-txt', 'ELIMINA');
+  await page.click('.savedcard .dt-go');
+  await page.waitForSelector('.savedcard >> text=2 registrazioni');
+  await page.click('.actionbar [data-act=liveNext]');
   await page.waitForSelector('text=Domanda 2 di');
-  assert.notEqual(await page.locator('.livequestion').textContent(), q1); // moved on by itself
+  assert.notEqual(await page.locator('.livequestion').textContent(), q1);
   await page.click('.actionbar [data-act=ask][data-s=skipped]');
   await page.waitForSelector('text=Domanda 3 di');
   await page.click('text=Tutte le domande');
@@ -319,7 +357,9 @@ try {
   await page.waitForSelector('.actionbar [data-act=qRecStop]');
   assert.equal(await page.locator('.sugg .pick').first().isDisabled(), true);
   await page.click('.actionbar [data-act=qRecStop]');
-  await page.waitForSelector('text=Risposta salvata');
+  await page.waitForSelector('.savedcard');
+  await page.click('.actionbar [data-act=liveNext]');
+  await page.waitForSelector('.livequestion');
   await page.setViewportSize({ width: 1194, height: 834 });
   await page.waitForSelector('.sidecol');
   assert.equal(await page.locator('.sidecol').isVisible(), true);
@@ -362,6 +402,7 @@ try {
   step('delete a person: in the person page, behind a closed panel, backup tick and exact name');
   await page.goto(`${BASE}#home`);
   await page.click('a.card:has-text("Maria Bianchi")');
+  await page.click('a.btn:has-text("Altro")');
   await page.waitForSelector('details:has-text("Azioni delicate")');
   await page.locator('details:has-text("Azioni delicate") > summary').click();
   await page.fill('form[data-form=deletePerson] input[name=confirm]', 'Maria Bianchi');

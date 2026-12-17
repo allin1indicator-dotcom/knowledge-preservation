@@ -235,36 +235,12 @@ async function person(id, sub, fromEnc) {
   const p = await A.mustGet('persons', id);
   const snap = await A.snapshot();
   const consent = await A.consentFor(id);
-  const history = snap.consents.filter((c) => c.person_id === id).sort((a, b) => b.given_at.localeCompare(a.given_at));
   const sessions = snap.sessions.filter((s) => s.person_id === id).sort((a, b) => a.number - b.number);
   const qs = snap.questions.filter((q) => q.person_id === id && q.status === 'open');
   const plan = buildPlan(p);
   const ks = snap.knowledge.filter((k) => k.person_id === id);
-  app.innerHTML = `
-  <p class="small"><a href="#home">← Persone</a></p>
-  <h1>${esc(p.name)}</h1>
-  ${nextBannerHtml(personNext(p, snap, consent), id)}
-  <p class="row"><a class="btn" href="#knowledge/${esc(id)}">Conoscenza (${ks.length})</a><a class="btn" href="#book/${esc(id)}">Libro</a><a class="btn" href="#search">Cerca</a></p>
-
-  <h2>Sessioni</h2>
-  ${sessions.map((s) => `<a class="card row" style="text-decoration:none;justify-content:space-between" href="#session/${esc(s.id)}"><span><b>Sessione ${s.number}</b> · ${esc(s.date)} ${esc(s.title)}</span><span class="badge">${s.status === 'done' ? 'svolta' : 'da fare'}</span></a>`).join('') || '<p class="muted">Nessuna sessione.</p>'}
-  <p><button class="primary" data-act="newSession" data-id="${esc(id)}">Nuova sessione</button></p>
-
-  <h2>Consenso</h2>
-  <form class="card ${consent.record_audio ? '' : 'warnbox'}" data-form="consent" data-id="${esc(id)}">
-    ${consent.record_audio ? '' : '<p><b>Senza consenso a registrare l\'app non accetta audio.</b> Chiedilo con il modulo del kit (kit/modelli/consenso.md) e registralo qui.</p>'}
-    ${Object.entries(CONSENT_SCOPES).map(([k, l]) => check(k, l, consent[k])).join('')}
-    <div class="grid">
-      <div><label for="f-method">Come è stato dato</label><select id="f-method" name="method">${opt({ verbal_recorded: 'A voce, registrato', written: 'Modulo firmato', verbal_witnessed: 'A voce, con testimone' }, history[0]?.method)}</select></div>
-      ${field('decided_by', 'Chi ha deciso (se non il narratore)', '')}
-    </div>
-    ${field('evidence', 'Prova (es. nome file del modulo firmato o minuto della registrazione)')}
-    ${field('notes', 'Note (argomenti esclusi, condizioni)')}
-    <p><button class="primary">Salva consenso</button> <span class="muted small">Ogni modifica crea una nuova versione; la storia resta.</span></p>
-    ${history.length ? `<details><summary>Storia (${history.length})</summary>${history.map((c) => `<p class="small">${new Date(c.given_at).toLocaleString('it')} · ${esc(c.recorded_by)} · ${Object.entries(c.scopes).filter(([, v]) => v).map(([k]) => esc(CONSENT_SCOPES[k])).join(', ') || 'nessuno'}</p>`).join('')}</details>` : ''}
-  </form>
-
-  <h2>Profilo</h2>
+  const back = `<p class="small"><a href="#person/${esc(id)}">← ${esc(p.name)}</a></p>`;
+  if (sub === 'profile') { app.innerHTML = `${back}<h1>Profilo · ${esc(p.name)}</h1>
   <form class="card" data-form="profile" data-id="${esc(id)}">
     <p class="muted small">Più è completo, più le domande sono personalizzate.</p>
     ${field('name', 'Nome e cognome', p.name, 'text', 'required')}
@@ -279,8 +255,8 @@ async function person(id, sub, fromEnc) {
     ${field('avoid_topics', 'Argomenti delicati o da evitare', p.avoid_topics)}
     <label>Aree da non proporre</label><div class="grid">${AREAS.filter((a) => a.id !== 'closing').map((a) => check(`avoid_${a.id}`, a.title, (p.avoid_areas || []).includes(a.id))).join('')}</div>
     <p><button class="primary">Salva profilo</button></p>
-  </form>
-
+  </form>`; return; }
+  if (sub === 'plan') { app.innerHTML = `${back}<h1>Piano e domande · ${esc(p.name)}</h1>
   <h2>Piano delle interviste</h2>
   <div class="card">
     <p class="muted small">Generato dal profilo: anno di nascita → eventi storici vissuti, mestieri → domande sul mestiere, ecc. Scegli 5–8 domande per sessione e segui le risposte.</p>
@@ -298,8 +274,9 @@ async function person(id, sub, fromEnc) {
       ${area('answer', 'Incolla qui la risposta di Claude', '', 'id="qanswer"')}
       <p><button data-act="qImport" data-id="${esc(id)}">Importa domande</button></p>
     </details>
-  </div>
-
+  </div>`; return; }
+  if (sub === 'more') { app.innerHTML = `${back}<h1>Altro · ${esc(p.name)}</h1>
+  <p class="row"><a class="btn" href="#knowledge/${esc(id)}">Conoscenza (${ks.length})</a><a class="btn" href="#book/${esc(id)}">Libro</a><a class="btn" href="#search">Cerca</a></p>
   <details class="card warnbox" style="margin-top:28px"><summary><b>Azioni delicate</b></summary>
     <form data-form="deletePerson">
       <h3>Cancellare ${esc(p.name)}</h3>
@@ -309,13 +286,25 @@ async function person(id, sub, fromEnc) {
       ${field('confirm', 'Scrivi il nome esatto per confermare', '', 'text', 'required autocomplete="off"')}
       <p><button class="danger">Cancella definitivamente</button></p>
     </form>
-  </details>`;
+  </details>`; return; }
+  // Slim person page: title → a few status lines → «Cosa fare ora» → sessions → links to the detail screens.
+  const granted = Object.entries(CONSENT_SCOPES).filter(([k]) => consent[k]).map(([, l]) => l);
+  const filled = ['birth_year', 'birthplace', 'places', 'known_names', 'professions', 'skills', 'spouse_name', 'interests', 'bio_context'].filter((k) => (Array.isArray(p[k]) ? p[k].length : p[k])).length;
+  const toReview = ks.filter((k) => k.review.status === 'unreviewed').length;
+  app.innerHTML = `
+  <p class="small"><a href="#home">← Persone</a></p>
+  <h1>${esc(p.name)}</h1>
+  <ul class="statuslines">
+    <li><b>Consenso:</b> ${granted.length ? esc(granted.join(', ')) : '<span class="b-bad">nessuno</span>'}</li>
+    <li><b>Profilo:</b> ${filled} campi su 9 compilati</li>
+    <li><b>Lavoro:</b> ${sessions.length} sessioni · ${ks.length} elementi estratti${toReview ? ` · <b>${toReview} da rivedere</b>` : ''}</li></ul>
+  ${nextBannerHtml(personNext(p, snap, consent), id)}
+  <h2>Sessioni</h2>
+  ${sessions.map((s) => `<a class="card row" style="text-decoration:none;justify-content:space-between" href="#session/${esc(s.id)}"><span><b>Sessione ${s.number}</b> · ${esc(s.date)} ${esc(s.title)}</span><span class="badge">${s.status === 'done' ? 'svolta' : 'da fare'}</span></a>`).join('') || '<p class="muted">Nessuna sessione.</p>'}
+  <p><button data-act="newSession" data-id="${esc(id)}">Nuova sessione</button></p>
+  <h2>Dettagli</h2>
+  <p class="linklist"><a class="btn" href="#person/${esc(id)}/profile">Profilo</a><a class="btn" href="${consentHref(id, `person/${id}`)}">Consenso</a><a class="btn" href="#person/${esc(id)}/plan">Piano e domande aggiuntive</a><a class="btn" href="#person/${esc(id)}/more">Altro: conoscenza, libro, cancellazione</a></p>`;
 }
-FORM.consent = async (f, d) => {
-  const scopes = Object.fromEntries(Object.keys(CONSENT_SCOPES).map((k) => [k, !!d[k]]));
-  await A.setConsent(f.dataset.id, scopes, { method: d.method, notes: d.notes, evidence: d.evidence, decided_by: d.decided_by });
-  toast('Consenso salvato'); await rerender();
-};
 FORM.profile = async (f, d) => {
   const bool = ['has_children', 'has_grandchildren', 'military', 'emigrated', 'business'];
   const patch = {
@@ -325,7 +314,7 @@ FORM.profile = async (f, d) => {
     avoid_areas: AREAS.map((a) => a.id).filter((x) => d[`avoid_${x}`]),
     ...Object.fromEntries(bool.map((b) => [b, !!d[b]])),
   };
-  await A.updatePerson(f.dataset.id, patch); toast('Profilo salvato'); await rerender();
+  await A.updatePerson(f.dataset.id, patch); toast('Profilo salvato'); location.hash = `person/${f.dataset.id}`;
 };
 FORM.addQuestion = async (f, d) => { await A.addQuestion(f.dataset.id, { text: d.text }); await rerender(); };
 ACT.qStatus = async (el) => { await A.markQuestion(el.dataset.id, el.dataset.s); await rerender(); };
@@ -496,6 +485,10 @@ async function session(id, sub, stepParam) {
     <a class="btn big" href="${base}/after"><span>2 · Dopo l'intervista<br><span class="small muted">trascrivi, correggi, rivedi, libro</span></span></a></div>
     <p class="small"><a href="${base}/all">Vista completa: tutte le sezioni in una pagina</a></p>`;
 
+  const savedKey = `kp.saved.${id}`; const undoKey = `kp.undo.${id}`;
+  const savedQ = sub === 'live' ? sessionStorage.getItem(savedKey) : null;
+  const savedRec = savedQ && asked[savedQ] ? answersOf(savedQ).at(-1) : null;
+  const savedAudio = savedRec && !savedRec.audio_missing ? await blobUrl(savedRec.id) : null;
   const liveKey = `kp.live.${id}`;
   const liveStarted = () => recs.length > 0 || sessionStorage.getItem(liveKey) === '1';
   const order = [...planned.map((q) => ({ q, kind: 'plan' })), ...extra.map((q) => ({ q, kind: 'extra' })), ...closing.map((q) => ({ q, kind: 'plan' }))];
@@ -512,25 +505,44 @@ async function session(id, sub, stepParam) {
     const pick = sessionStorage.getItem(`kp.pick.${id}`);
     const cur = order.find((o) => o.q.id === recorder?.questionId) || order.find((o) => o.q.id === pick && !asked[o.q.id]) || order.find((o) => !asked[o.q.id]);
     const recording = !!recorder?.questionId;
+    const showSaved = !recording && !!savedRec;
     const notes = `<details class="card"><summary><b>Appunti</b></summary><textarea id="livenotes" placeholder="Nomi, luoghi, «si faceva così»…">${esc(s.live_notes || '')}</textarea>
       <p class="row"><button data-act="followups" data-id="${esc(id)}">Suggerisci approfondimenti</button><button class="primary" data-act="saveNotes" data-id="${esc(id)}">Salva appunti</button></p><div id="fups"></div></details>`;
-    const open = cur ? order.filter((o) => !asked[o.q.id] && o.q.id !== cur.q.id) : [];
+    const open = showSaved ? order.filter((o) => !asked[o.q.id]) : cur ? order.filter((o) => !asked[o.q.id] && o.q.id !== cur.q.id) : [];
     const pickBtn = (o, i) => `<button class="pick" data-act="livePick" data-q="${esc(o.q.id)}" data-id="${esc(id)}" ${recording ? 'disabled' : ''}>${i === 0 ? '<span class="badge">Prossima</span> ' : ''}${esc(o.q.text)}</button>`;
     const sugg = open.length ? `<div class="sugg"><h3>Altre domande</h3>${open.slice(0, 3).map(pickBtn).join('')}</div>` : '';
     const side = `<aside class="sidecol"><h3>Altre domande (${open.length})</h3>${open.map(pickBtn).join('') || '<p class="muted small">Nessuna aperta.</p>'}<h3>Fatte (${order.filter((o) => asked[o.q.id]).length})</h3>${order.filter((o) => asked[o.q.id]).map((o) => qRow(o.q, o.kind)).join('')}</aside>`;
     const all = `<details class="card allq"><summary><b>Tutte le domande</b> <span class="muted small">(${order.filter((o) => asked[o.q.id]).length}/${order.length} fatte)</span></summary>${order.map((o) => qRow(o.q, o.kind)).join('')}</details>`;
     const share = pendingShare ? `<p class="card small"><b>Risposta salvata.</b> <button class="primary" data-act="shareRec" data-id="${esc(pendingShare)}">Salva nel cloud</button> <button data-act="hideShare">Più tardi</button></p>` : '';
+    const dis = canRecord() ? '' : 'disabled';
+    if (showSaved) {
+      const o = order.find((x) => x.q.id === savedQ);
+      const ans = answersOf(savedQ);
+      const undoId = sessionStorage.getItem(undoKey);
+      const nextO = open[0];
+      const cut = (t) => (t.length > 70 ? `${t.slice(0, 67)}…` : t);
+      const rec = (extra) => `data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(savedQ)}" data-kind="${o.kind}" ${extra} ${dis}`;
+      return `${head}${share}<div class="livegrid"><div class="livemain"><div class="card livecard savedcard">
+        <p class="small muted">Domanda ${order.indexOf(o) + 1} di ${order.length} · <b class="b-ok">Risposta salvata ✓</b> · ${savedRec.duration ? fmtTime(savedRec.duration) : '—'}</p>
+        <p class="savedq">${esc(o.q.text)}</p>
+        ${savedAudio ? `<audio controls preload="none" src="${savedAudio}" style="width:100%"></audio>` : ''}
+        ${ans.length > 1 ? `<p class="small muted">${ans.length} registrazioni per questa domanda: restano tutte.</p>` : ''}
+        ${undoId ? `<p class="small">La versione precedente è segnata come «prova»: resta salvata ma esce dal testo per l'AI. <button class="mini" data-act="redoUndo" data-id="${esc(undoId)}">Annulla</button></p>` : ''}
+        <p class="row"><button class="big" ${rec('')}>＋ Aggiungi</button><button class="big" ${rec(`data-redo="${esc(savedRec.id)}"`)}>↻ Rifai</button></p>
+        <p class="small muted"><b>Aggiungi</b>: un'altra registrazione, la prima resta. <b>Rifai</b>: nuova versione; la precedente diventa «prova».</p>
+        <details><summary class="small">Altro…</summary><div class="q"><button class="danger mini" data-act="delRecStart" data-id="${esc(savedRec.id)}">Elimina questa registrazione…</button><div class="delbox"></div></div></details></div>
+        ${open.length > 1 ? `<div class="sugg"><h3>Oppure:</h3>${open.slice(1, 3).map((x) => pickBtn(x, 1)).join('')}</div>` : ''}
+        ${notes}${all}</div>${side}</div>
+        <div class="actionbar"><button class="primary big" data-act="liveNext" data-id="${esc(id)}"><span>${nextO ? `Avanti: domanda ${order.indexOf(nextO) + 1}<br><span class="small nextq">${esc(cut(nextO.q.text))}</span>` : 'Avanti'}</span></button></div>`;
+    }
     if (!cur) return `${head}${share}<div class="card"><h2>Domande finite</h2><p>Hai fatto o saltato tutte le domande, chiusura compresa.</p></div>${notes}${all}
       <div class="actionbar"><button class="primary big" data-act="liveFinish" data-id="${esc(id)}">Fine intervista</button></div>`;
     const n = order.indexOf(cur) + 1;
-    const lastDone = [...order].reverse().find((o) => asked[o.q.id] === 'asked' && answersOf(o.q.id).length && o.q.id !== cur.q.id);
-    const dis = canRecord() ? '' : 'disabled';
     return `${head}${share}<div class="livegrid"><div class="livemain"><div class="card livecard"><p class="small muted">Domanda ${n} di ${order.length}${closing.some((c) => c.id === cur.q.id) ? ' · chiusura' : ''}</p>
       <p class="livequestion">${esc(cur.q.text)}</p>
       ${recording ? '<p><span class="rec live" id="clock">00:00:00</span></p>' : ''}
       ${answersOf(cur.q.id).length ? `<p class="small muted">Già registrata ${answersOf(cur.q.id).length} volte: ogni nuova registrazione è una versione in più.</p>` : ''}</div>
       ${sugg}
-      ${!recording && lastDone ? `<p class="small"><button class="mini" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(lastDone.q.id)}" data-kind="${lastDone.kind}" ${dis}>● Seconda versione della domanda precedente</button></p>` : ''}
       ${notes}${all}</div>${side}</div>
       <div class="actionbar">${recording
     ? `<button class="primary big" data-act="qRecStop" data-id="${esc(id)}" data-q="${esc(cur.q.id)}" data-kind="${cur.kind}">■ Ferma e salva</button>`
@@ -697,20 +709,20 @@ ACT.recStart = async (el) => {
   restoreRecUI();
   toast('Registrazione avviata');
 };
-async function startRecorder(sessionId, questionId) {
+async function startRecorder(sessionId, questionId, redoOf = null) {
   if (recorder) throw new Error('Una registrazione è già in corso: fermala prima.');
   const rec = new Recorder({ onTick: (t) => { const c = document.getElementById('clock'); if (c) c.textContent = fmtTime(t); } });
   await rec.start();
-  recorder = Object.assign(rec, { sessionId, questionId });
+  recorder = Object.assign(rec, { sessionId, questionId, redoOf });
 }
 // One answer = one original recording linked to its question; the question is marked as asked.
 ACT.qRecStart = async (el) => {
-  await startRecorder(el.dataset.id, el.dataset.q);
+  await startRecorder(el.dataset.id, el.dataset.q, el.dataset.redo || null);
   if (location.hash.endsWith('/live')) await rerender(); else restoreRecUI();
   toast('Registrazione avviata: parla, poi «Ferma e salva»');
 };
 ACT.qRecStop = async (el) => {
-  const { questionId, sessionId } = recorder;
+  const { questionId, sessionId, redoOf } = recorder;
   const { blob, duration } = await recorder.stop();
   recorder = null;
   let rec;
@@ -721,6 +733,8 @@ ACT.qRecStop = async (el) => {
   const s = await A.mustGet('sessions', sessionId);
   if (el.dataset.kind === 'extra') await A.markQuestion(questionId, 'asked', sessionId);
   else await A.updateSession(sessionId, { asked: { ...(s.asked || {}), [questionId]: 'asked' } });
+  if (redoOf) { await A.setAiExcluded(redoOf, true); sessionStorage.setItem(`kp.undo.${sessionId}`, redoOf); } else sessionStorage.removeItem(`kp.undo.${sessionId}`);
+  if (location.hash.endsWith('/live')) sessionStorage.setItem(`kp.saved.${sessionId}`, questionId);
   pendingShare = rec.id;
   toast('Risposta salvata');
   await rerender();
@@ -735,7 +749,10 @@ ACT.shareRec = async (el) => {
     try { await navigator.share({ files: [file], title: r.filename }); pendingShare = null; toast('Copia salvata'); await rerender(); } catch (e) { if (e.name !== 'AbortError') throw e; }
   } else { download(blob, r.filename); toast('Condivisione non disponibile: file scaricato'); }
 };
-ACT.livePick = async (el) => { sessionStorage.setItem(`kp.pick.${el.dataset.id}`, el.dataset.q); await rerender(); window.scrollTo(0, 0); };
+const leaveSaved = (id) => { sessionStorage.removeItem(`kp.saved.${id}`); sessionStorage.removeItem(`kp.undo.${id}`); };
+ACT.livePick = async (el) => { leaveSaved(el.dataset.id); sessionStorage.setItem(`kp.pick.${el.dataset.id}`, el.dataset.q); await rerender(); window.scrollTo(0, 0); };
+ACT.liveNext = async (el) => { leaveSaved(el.dataset.id); await rerender(); window.scrollTo(0, 0); };
+ACT.redoUndo = async (el) => { await A.setAiExcluded(el.dataset.id, false); sessionStorage.removeItem(`kp.undo.${(location.hash.split('/')[1] || '')}`); toast('Versione precedente di nuovo nel testo per l\'AI'); await rerender(); };
 ACT.liveStart = async (el) => { sessionStorage.setItem(`kp.live.${el.dataset.id}`, '1'); await rerender(); };
 ACT.liveFinish = async (el) => {
   await A.updateSession(el.dataset.id, { status: 'done' });
@@ -1125,7 +1142,7 @@ async function guide() {
   <h1>Guida</h1>
   <p class="row"><button data-act="guideGo" data-to="guide-path">Come si usa l'app (9 passi)</button><button data-act="guideGo" data-to="guide-rules">Come condurre l'intervista (8 regole)</button></p>
   <div class="card" id="guide-path"><h2>Come si usa l'app, passo per passo</h2>
-    <p class="small muted">Segui l'ordine. La pagina della sessione ha in cima «<b>Cosa fare ora</b>» con un solo pulsante, e due modalità: <b>Intervista</b> (una domanda per volta, a una mano, anche da telefono) e <b>Dopo l'intervista</b> (elenco numerato: trascrivi, correggi, rivedi, estrai, libro). «Vista completa» mostra tutto in una pagina.</p>
+    <p class="small muted">Segui l'ordine. La pagina della sessione ha in cima «<b>Cosa fare ora</b>» con un solo pulsante, e due modalità: <b>Intervista</b> (una domanda per volta, a una mano, anche da telefono) e <b>Dopo l'intervista</b> (elenco numerato: trascrivi, correggi, rivedi, estrai, libro). «Vista completa» mostra tutto in una pagina. Dopo ogni risposta registrata compaiono <b>Aggiungi</b> (un'altra registrazione, la prima resta), <b>Rifai</b> (nuova versione: la precedente diventa «prova», con «Annulla») e, sotto «Altro…», <b>Elimina</b>.</p>
     ${step(1, 'Crea la persona e il profilo', '<a href="#home">Persone</a> → Nuova persona → Profilo', 'Compila il profilo <b>prima</b> di registrare: luogo di nascita, luoghi, mestieri e soprattutto <b>«Nomi da riconoscere»</b> (familiari, animali, paesi, soprannomi). Servono a correggere i nomi che il motore sbaglia.', chip('Salva profilo'))}
     ${step(2, 'Registra i consensi', 'Persone → persona → «Registra il consenso» (schermata dedicata, interruttori grandi, «Salva e continua»)', 'Registrare, trascrivere, elaborazione AI, condivisione. Senza il consenso l\'app blocca il passo corrispondente.', chip('Salva consenso'))}
     ${step(3, 'Apri la sessione e rispondi alle domande', 'Sessione → «1 · Intervista» (o «Vista completa» → colonna «1. Intervista»)', 'Ogni domanda ha i pulsanti qui sotto. Sotto la domanda compaiono le sue risposte con l\'anteprima del testo.', `${chip('● Rispondi')} registra la risposta e la collega alla domanda<br>${chip('● Seconda versione')} rifà la risposta senza cancellare la prima<br>${chip('Fatta')} ${chip('Salta')} segnano la domanda; ${chip('Riapri')} annulla un tocco sbagliato`)}

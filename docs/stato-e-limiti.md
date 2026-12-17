@@ -38,6 +38,7 @@
 4. **Fase 4–5:** servizi premium, B2B, grafo delle conoscenze tra testimonianze, ricerca semantica e risposte con citazione obbligatoria.
 
 ## Prossimo passo
+0000. Provare su telefono vero «Risposta salvata» (Aggiungi, Rifai, Elimina, Avanti) e la scheda persona snella. Poi fase 2: profilo come passo guidato prima del consenso; colonna laterale su computer anche per la risposta salvata.
 0000. Provato in e2e (telefono e iPad): schermata Consenso, menu «Altro», salto tra domande. Da provare a mano su telefono vero. Poi fase 2: profilo come passo guidato prima del consenso.
 0000. Percorso guidato (modalità Intervista, «Dopo l'intervista», «Cosa fare ora») fatto e provato in e2e a 390×844 e 1194×834: da provare a mano con una persona vera su telefono. Poi fase 2: stesso schema per l'inizio persona (profilo, nomi, consenso).
 000. «Trascrivi tutto» provato su iPad con small (2 file da 1:14 e 1:26, 0,9-1,1 MB: 248 s in tutto, circa 1,6 volte la durata): leggibile, errori su nomi e dialetto (bozza da correggere). Il microfono dell'iPad è risultato ovattato (con cuffie meglio). Fatto: «Copia tutto per l'AI» (testo unico). Fatto: incolla testo corretto con dubbi e nomi da rivedere (decisione 0006). Da provare su iPad: incollo, revisione dubbi, «Seconda versione», eliminazione audio e misurare tempo e memoria su registrazioni lunghe.

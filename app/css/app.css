@@ -104,3 +104,10 @@ details.more>div{position:absolute;right:0;top:100%;z-index:6;background:var(--b
   .sidecol{display:block;max-height:calc(100vh - 230px);overflow-y:auto}
   .sugg,.allq{display:none}
 }
+
+/* Slim person page + saved-answer screen */
+.statuslines{list-style:none;padding:0;margin:0 0 12px}.statuslines li{margin:4px 0;font-size:17px}
+.linklist{display:flex;flex-direction:column;gap:10px}.linklist .btn{justify-content:flex-start;min-height:52px}
+.savedq{font-size:20px;line-height:1.3;margin:6px 0 10px}
+.savedcard .row .big{flex:1}
+.nextq{font-weight:400;opacity:.9}
