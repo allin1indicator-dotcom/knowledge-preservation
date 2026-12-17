@@ -139,13 +139,44 @@ try {
   assert.equal(await page.locator('audio').count(), 3);
 
   step('paste AI-corrected text: doubts and names are reviewed');
+  assert.equal(await page.locator('.explain').count(), 1);
+  assert.equal(await page.locator('a.aibtn').count(), 3);
+  assert.match(await page.locator('a.aibtn').first().getAttribute('href'), /chatgpt\.com/);
+  await page.click('[data-act=cleanPrompt]');
+  await page.click('details:has-text("Vedi il testo che verrà incollato") summary');
+  const ptxt = await page.inputValue('#cleantext');
+  assert.match(ptxt, /valgono solo le regole/); assert.doesNotMatch(ptxt, /COMPITO UNICO/); assert.match(ptxt, /TESTO CORRETTO/);
   await page.fill('#cleanans', "```text\nTESTO CORRETTO\n[R1-s1] Sono nato a Cerreto.\n\nDUBBI\n| Bozza | Ipotesi | Perché |\n|---|---|---|\n| Cereto | Cerreto | nome noto |\n\nNOMI DA VERIFICARE\nCerreto, Stoccarda\n```");
   await page.click('[data-act=clImport]');
   await page.waitForSelector('text=1 dubbi, 2 nomi');
-  await page.locator('[data-act=clRev][data-k=doubts][data-s=confirmed]').first().click();
-  await page.waitForSelector('.badge:text("Confermato")');
-  await page.locator('[data-act=clRev][data-k=names][data-i=all]').click();
-  await page.waitForFunction(() => !document.querySelector('[data-act=clRev][data-i=all]'));
+  // the review: closed corrected text, one clear row per item, the user's own word, no jump to the top
+  assert.equal(await page.locator('#cleanreview details').nth(2).evaluate((d) => d.open), false); // «Testo corretto» is closed
+  assert.match(await page.locator('.rv').first().textContent(), /Whisper ha sentito: Cereto → l'AI propone: Cerreto/);
+  assert.ok(await page.locator('.rv .ctx').count() >= 1);
+  await page.evaluate(() => window.scrollTo(0, document.querySelector('#cleanreview').offsetTop - 80));
+  const y0 = await page.evaluate(() => window.scrollY);
+  await page.locator('.rv [data-act=clFixOpen]').first().click();
+  await page.locator('.rv .rvin').first().fill('Cerreto Vecchio');
+  await page.locator('.rv [data-act=clFixSave]').first().click();
+  await page.waitForSelector('.rv .badge:text("Corretto da te")');
+  assert.ok(await page.locator('.rv b:text("Cerreto Vecchio")').count() >= 1);
+  assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - y0) < 5); // same position, not back on top
+  assert.equal(await page.locator('#cleanreview details').first().evaluate((d) => d.open), true);
+  await page.locator('.rv [data-act=clRev][data-s=confirmed]').nth(1).click(); // names: first one «Scritto bene»
+  await page.waitForSelector('.rv .badge:text("Confermato")');
+  const all = page.locator('[data-act=clAll][data-k=names]');
+  await all.click(); assert.match(await all.textContent(), /Sicuro/); // two taps for «Tutti giusti»
+  await all.click();
+  await page.waitForFunction(() => !document.querySelector('[data-act=clAll]'));
+  assert.equal(await page.locator('.rv[data-state=open]').count(), 0);
+  if (process.env.KP_SHOTS) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('#cleanreview').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(process.env.KP_SHOTS, 'phone-review.png') });
+    await page.locator('.explain').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(process.env.KP_SHOTS, 'phone-ai-step.png') });
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
 
   step('test recording: excluded from the AI text, then deleted in three steps');
   await page.setInputFiles('#audiofile', wav2);

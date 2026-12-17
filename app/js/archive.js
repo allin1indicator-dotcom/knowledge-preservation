@@ -289,8 +289,10 @@ export class Archive {
   }
 
   // kind: 'doubts' | 'names'; item_id 'all' = every item still open. Each change keeps its history.
-  async reviewCleanup(session_id, cleanup_id, kind, item_id, status, note = '') {
+  async reviewCleanup(session_id, cleanup_id, kind, item_id, status, note = '', correction = '') {
     if (!CLEANUP_STATES[status]) throw new ValidationError('stato non valido');
+    correction = String(correction || '').trim();
+    if (status === 'to_fix' && (!correction || item_id === 'all')) throw new ValidationError('scrivi la parola giusta (una voce alla volta)');
     if (!['doubts', 'names'].includes(kind)) throw new ValidationError('tipo non valido');
     const s = await this.mustGet('sessions', session_id);
     const v = (s.cleanups || []).find((c) => c.id === cleanup_id);
@@ -298,9 +300,15 @@ export class Archive {
     const items = item_id === 'all' ? v[kind].filter((i) => i.status === 'open') : v[kind].filter((i) => i.id === item_id);
     if (!items.length && item_id !== 'all') throw new ValidationError('voce non trovata');
     const at = nowIso();
-    for (const i of items) { i.history.push({ at, by: this.actor, from: i.status, to: status, note }); i.status = status; if (note) i.note = note; }
+    for (const i of items) {
+      // The user's word is human data with provenance, kept apart from the AI text; every change adds a history entry.
+      const before = i.correction || '';
+      const after = status === 'to_fix' ? correction : '';
+      i.history.push({ at, by: this.actor, from: i.status, to: status, note, correction_from: before, correction_to: after });
+      i.status = status; i.correction = after; if (note) i.note = note;
+    }
     await this.s.put('sessions', s);
-    await this.log('cleanup.reviewed', 'sessions', session_id, { version: cleanup_id, kind, item: item_id, status, count: items.length });
+    await this.log('cleanup.reviewed', 'sessions', session_id, { version: cleanup_id, kind, item: item_id, status, count: items.length, corrected: status === 'to_fix' });
     return items.length;
   }
 

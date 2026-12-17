@@ -3,7 +3,7 @@
 import { ValidationError } from './schema.js';
 import { uid, nowIso } from './util.js';
 
-export const CLEANUP_STATES = { open: 'Da rivedere', confirmed: 'Confermato', to_fix: 'Da correggere', ask_narrator: 'Da chiedere al narratore' };
+export const CLEANUP_STATES = { open: 'Da rivedere', confirmed: 'Confermato', to_fix: 'Corretto da te', ask_narrator: 'Da chiedere al narratore' };
 
 const SECTION = [['text', /^testo\s+corretto/i], ['doubts', /^dubbi/i], ['names', /^(nomi|luoghi)/i]];
 const headingOf = (line) => {
@@ -61,3 +61,18 @@ export function parseCleanupAnswer(raw) {
 export const newCleanupVersion = (parsed, { by = 'utente', supersedes = null } = {}) => ({
   id: uid('cl_'), created_at: nowIso(), nature: 'ai_interpretation', origin: { by: 'ai-answer-pasted', pasted_by: by }, supersedes, ...parsed,
 });
+
+// Names and spellings the user confirmed or corrected, from the latest AI version of each session. Computed on demand, never stored in the profile.
+export function collectKnownNames(sessions) {
+  const out = new Map();
+  for (const s of sessions) {
+    const v = (s.cleanups || []).at(-1);
+    if (!v) continue;
+    for (const d of v.doubts) if (d.status === 'to_fix' && d.correction) out.set(d.correction.toLowerCase(), { right: d.correction, heard: d.draft });
+    for (const n of v.names) {
+      if (n.status === 'to_fix' && n.correction) out.set(n.correction.toLowerCase(), { right: n.correction, heard: n.name });
+      else if (n.status === 'confirmed' && !out.has(n.name.toLowerCase())) out.set(n.name.toLowerCase(), { right: n.name, heard: '' });
+    }
+  }
+  return [...out.values()];
+}

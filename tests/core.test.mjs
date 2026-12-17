@@ -229,7 +229,10 @@ test('cleanup prompt merges all transcripts of a session', () => {
   const n = buildCleanupPrompt({ person: { name: 'G', birthplace: 'Rimini', known_names: ['Anna', 'Lia'] }, transcripts: [{ segments: segs }] });
   assert.match(n, /NOMI NOTI[^\n]*\nRimini, Anna, Lia/);
   assert.doesNotMatch(p, /NOMI NOTI \(/);
-  assert.match(p, /--- R1 ---/); assert.match(p, /--- R2 ---/); assert.match(p, /\[R2-s2 00:00:09\] NAR/); assert.match(p, /COMPITO UNICO/);
+  assert.match(p, /--- R1 ---/); assert.match(p, /--- R2 ---/); assert.match(p, /\[R2-s2 00:00:09\] NAR/); assert.match(p, /valgono solo le regole/); assert.doesNotMatch(p, /COMPITO UNICO/);
+  for (const must of ['UN SOLO blocco di codice', 'TESTO CORRETTO', 'DUBBI', 'NOMI DA VERIFICARE', 'bozza | ipotesi | perché', 'R1-s2', 'Copia il blocco qui sopra']) assert.ok(p.includes(must), must);
+  const c = buildCleanupPrompt({ person: { name: 'G', known_names: ['Anna'] }, transcripts: [{ segments: segs }], corrections: [{ right: 'Adda', heard: 'Ata' }, { right: 'anna', heard: '' }] });
+  assert.match(c, /NOMI NOTI[^\n]*\nAnna, Adda \(sentito «Ata»\)/);
   assert.match(p, /\[\?\]/);
 });
 
@@ -326,11 +329,14 @@ test('AI-corrected text: parsed, stored as ai_interpretation version, reviewed w
   assert.match(v.text, /^\[R1-s1\] Sono nato a Ravenna/);
   assert.deepEqual(v.doubts.map((d) => [d.draft, d.hypothesis]), [["a Remini", 'a Rimini'], ['vissuti a ravena', 'vissuti a Ravenna']]);
   assert.deepEqual(v.names.map((n) => n.name), ['Lia (Anna è la madre, Lia la figlia)', 'Cervia', 'Cesena']);
-  await a.reviewCleanup(s.id, v.id, 'doubts', v.doubts[0].id, 'to_fix', 'chiedere');
+  await assert.rejects(a.reviewCleanup(s.id, v.id, 'doubts', v.doubts[0].id, 'to_fix', ''), /parola giusta/);
+  await a.reviewCleanup(s.id, v.id, 'doubts', v.doubts[0].id, 'to_fix', '', ' Adda ');
   assert.equal(await a.reviewCleanup(s.id, v.id, 'doubts', 'all', 'confirmed'), 1);
   assert.equal(await a.reviewCleanup(s.id, v.id, 'names', 'all', 'confirmed'), 3);
   const cur = (await a.mustGet('sessions', s.id)).cleanups[0];
-  assert.equal(cur.doubts[0].history.length, 1); assert.equal(cur.doubts[0].status, 'to_fix'); assert.equal(cur.doubts[1].status, 'confirmed');
+  assert.equal(cur.doubts[0].history.length, 1); assert.equal(cur.doubts[0].status, 'to_fix'); assert.equal(cur.doubts[0].correction, 'Adda'); assert.equal(cur.doubts[0].history[0].correction_to, 'Adda');
+  assert.equal(cur.nature, 'ai_interpretation'); assert.equal(cur.text, v.text); // the AI text is never touched
+  assert.deepEqual(collectKnownNames([{ cleanups: [cur] }]).find((k) => k.right === 'Adda'), { right: 'Adda', heard: 'a Remini' }); assert.equal(cur.doubts[1].status, 'confirmed');
   const v2 = await a.addCleanup(s.id, AI_ANSWER);
   assert.equal(v2.supersedes, v.id); assert.equal((await a.mustGet('sessions', s.id)).cleanups.length, 2);
   await assert.rejects(a.addCleanup(s.id, 'solo chiacchiere'), /Testo corretto/);
@@ -359,6 +365,7 @@ test('recording file name carries the question when there is one', () => {
 
 // ---- nextStep: the one thing to do now ----
 import { nextStep, afterSteps } from '../app/js/nextstep.js';
+import { collectKnownNames, parseCleanupAnswer } from '../app/js/cleanup.js';
 test('nextStep follows the session state', () => {
   const base = { consent: ALL, session: { status: 'planned' }, recs: [], trs: [], knowledge: [], cleanups: [] };
   assert.equal(nextStep({ ...base, consent: { ...ALL, record_audio: false } }).go, 'consent');
@@ -378,4 +385,11 @@ test('nextStep follows the session state', () => {
   const all = { ...done, trs: [tr], cleanups: [reviewed], knowledge: [{ transcript_id: 't1' }] };
   assert.equal(nextStep(all).go, 'after:book');
   assert.deepEqual(afterSteps(all).map((s) => s.state), ['done', 'done', 'done', 'done', 'todo']);
+});
+
+test('cleanup parser ignores greetings and comments outside the code block', () => {
+  const raw = 'Ciao! Ecco il lavoro, spero vada bene.\n```text\nTESTO CORRETTO\n[R1-s1] Sono nato a Cerreto.\nDUBBI\nCereto | Cerreto | nome noto\nNOMI DA VERIFICARE\nCerreto\n```\nCopia il blocco qui sopra, torna nell\'app e incollalo. Fine. Se vuoi altro dimmi pure!';
+  const r = parseCleanupAnswer(raw);
+  assert.equal(r.text, '[R1-s1] Sono nato a Cerreto.');
+  assert.equal(r.doubts.length, 1); assert.deepEqual(r.names.map((n) => n.name), ['Cerreto']);
 });

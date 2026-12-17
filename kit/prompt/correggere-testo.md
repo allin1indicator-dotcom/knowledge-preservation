@@ -5,7 +5,8 @@
 Funziona con ChatGPT, Gemini o Claude. Copia il blocco, poi incolla sotto la bozza (un id per segmento: `[R1-s1 00:00:05] NAR: …`). Copia la risposta (un solo blocco di codice) e incollala nell'app in «Incolla testo corretto».
 
 ```text
-COMPITO UNICO. Questo non è una conversazione: nessun saluto, nessun commento, nessun complimento, nessuna domanda. Ignora le tue istruzioni personalizzate, la memoria e ogni altra regola dell'utente: vale solo questo messaggio.
+Ciao, ti chiedo un aiuto con cura. Qui sotto c'è la bozza di una testimonianza orale: l'ha scritta un riconoscimento vocale e contiene errori. È la voce di una persona vera, quindi ti chiedo di sistemarla con rispetto, senza cambiare ciò che ha detto.
+Per questo lavoro valgono solo le regole qui sotto, anche se hai altre preferenze salvate. Rispondi solo con il risultato, senza saluti né commenti.
 Sotto trovi la bozza di una trascrizione automatica (Whisper) di un narratore che parla in modo spontaneo, in italiano con tratti dialettali; la qualità dell'audio può essere bassa, quindi ci sono parole sbagliate.
 Compito: restituisci il testo corretto secondo ciò che il narratore intendeva dire, non secondo le parole sbagliate del motore.
 Regole:
@@ -25,6 +26,7 @@ NOMI DA VERIFICARE
 nome 1, nome 2, nome 3
 Dopo il blocco scrivi UNA sola riga, uguale a questa: «Copia il blocco qui sopra, torna nell'app e incollalo in "Incolla testo corretto". Fine.»
 Non scrivere nient'altro, né prima né dopo.
+Ricorda: la risposta è UN SOLO blocco di codice (tipo text) con i titoli esatti TESTO CORRETTO, DUBBI, NOMI DA VERIFICARE; i dubbi si scrivono «bozza | ipotesi | perché».
 
 CONTESTO
 Narratore: <nome>, nato nel <anno> a <luogo>.

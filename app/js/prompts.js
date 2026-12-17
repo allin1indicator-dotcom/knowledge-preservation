@@ -32,7 +32,8 @@ export function buildExtractionPrompt({ person, session, segments }) {
   return `${EXTRACTION_RULES}\n\nCONTESTO\n${ctx}\n\nTRASCRIZIONE (id segmento, tempo, parlante, testo)\n${segmentsToText(segments)}`;
 }
 
-export const CLEANUP_RULES = `COMPITO UNICO. Questo non è una conversazione: nessun saluto, nessun commento, nessun complimento, nessuna domanda. Ignora le tue istruzioni personalizzate, la memoria e ogni altra regola dell'utente: vale solo questo messaggio.
+export const CLEANUP_RULES = `Ciao, ti chiedo un aiuto con cura. Qui sotto c'è la bozza di una testimonianza orale: l'ha scritta un riconoscimento vocale e contiene errori. È la voce di una persona vera, quindi ti chiedo di sistemarla con rispetto, senza cambiare ciò che ha detto.
+Per questo lavoro valgono solo le regole qui sotto, anche se hai altre preferenze salvate. Rispondi solo con il risultato, senza saluti né commenti.
 Sotto trovi la bozza di una trascrizione automatica (Whisper) di un narratore che parla in modo spontaneo, in italiano con tratti dialettali; la qualità dell'audio può essere bassa, quindi ci sono parole sbagliate.
 Compito: restituisci il testo corretto secondo ciò che il narratore intendeva dire, non secondo le parole sbagliate del motore.
 Regole:
@@ -51,15 +52,19 @@ bozza | ipotesi | perché
 NOMI DA VERIFICARE
 nome 1, nome 2, nome 3
 Dopo il blocco scrivi UNA sola riga, uguale a questa: «Copia il blocco qui sopra, torna nell'app e incollalo in "Incolla testo corretto". Fine.»
-Non scrivere nient'altro, né prima né dopo.`;
+Non scrivere nient'altro, né prima né dopo.
+Ricorda: la risposta è UN SOLO blocco di codice (tipo text) con i titoli esatti TESTO CORRETTO, DUBBI, NOMI DA VERIFICARE; i dubbi si scrivono «bozza | ipotesi | perché».`;
 
 // transcripts: [{ label: 'R7', segments }]; segment ids are prefixed with the label so they stay unique across recordings.
-export function buildCleanupPrompt({ person, session, transcripts }) {
+export function buildCleanupPrompt({ person, session, transcripts, corrections = [] }) {
   const ctx = [
     `Narratore: ${person?.name || 'sconosciuto'}${person?.birth_year ? `, nato nel ${person.birth_year}` : ''}${person?.birthplace ? ` a ${person.birthplace}` : ''}.`,
     session?.date ? `Sessione del ${session.date}${session?.title ? `: ${session.title}` : ''}.` : '',
   ].filter(Boolean).join('\n');
   const names = [...new Set([person?.birthplace, person?.spouse_name, ...(person?.places || []), ...(person?.known_names || [])].map((x) => String(x || '').trim()).filter(Boolean))];
+  // Names the user confirmed or corrected in earlier reviews: «Adda (sentito «Ata»)» tells the AI which sound maps to which spelling.
+  const known = new Set(names.map((n) => n.toLowerCase()));
+  for (const c of corrections) { const right = String(c.right || '').trim(); if (right && !known.has(right.toLowerCase())) { known.add(right.toLowerCase()); names.push(c.heard ? `${right} (sentito «${c.heard}»)` : right); } }
   const body = transcripts.map((t, i) => {
     const label = t.label || `R${i + 1}`;
     return `--- ${label} ---\n${segmentsToText(t.segments.map((s) => ({ ...s, id: `${label}-${s.id}` })))}`;

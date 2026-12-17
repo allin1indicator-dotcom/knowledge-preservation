@@ -3,7 +3,7 @@ import { Archive, ConsentError } from './archive.js';
 import { IDBStore, MemoryStore } from './store.js';
 import { KNOWLEDGE_TYPES, NATURES, REVIEW_STATES, VISIBILITY, VISIBILITY_LABELS, CONSENT_SCOPES } from './schema.js';
 import { AREAS, buildPlan, suggestFollowUps, SESSION_SEQUENCE } from './interview.js';
-import { CLEANUP_STATES } from './cleanup.js';
+import { CLEANUP_STATES, collectKnownNames } from './cleanup.js';
 import { buildExtractionPrompt, buildCleanupPrompt, buildQuestionPrompt, parseJsonAnswer, fmtTime } from './prompts.js';
 import { parseTranscript } from './transcript.js';
 import { byPerson } from './search.js';
@@ -299,6 +299,11 @@ async function person(id, sub, fromEnc) {
     <li><b>Profilo:</b> ${filled} campi su 9 compilati</li>
     <li><b>Lavoro:</b> ${sessions.length} sessioni · ${ks.length} elementi estratti${toReview ? ` · <b>${toReview} da rivedere</b>` : ''}</li></ul>
   ${nextBannerHtml(personNext(p, snap, consent), id)}
+  ${(() => {
+    const have = new Set([p.birthplace, p.spouse_name, ...list(p.places), ...list(p.known_names)].map((x) => String(x || '').toLowerCase()));
+    const cands = collectKnownNames(sessions).map((k) => k.right).filter((r) => !have.has(r.toLowerCase()));
+    return cands.length ? `<div class="card"><p><b>${cands.length} ${cands.length === 1 ? 'nome corretto o confermato' : 'nomi corretti o confermati'} da te</b> non ${cands.length === 1 ? 'è' : 'sono'} ancora tra i «nomi da riconoscere»: ${esc(cands.join(', '))}.</p><button data-act="addKnownNames" data-id="${esc(id)}">Aggiungi ai nomi da riconoscere</button></div>` : '';
+  })()}
   <h2>Sessioni</h2>
   ${sessions.map((s) => `<a class="card row" style="text-decoration:none;justify-content:space-between" href="#session/${esc(s.id)}"><span><b>Sessione ${s.number}</b> · ${esc(s.date)} ${esc(s.title)}</span><span class="badge">${s.status === 'done' ? 'svolta' : 'da fare'}</span></a>`).join('') || '<p class="muted">Nessuna sessione.</p>'}
   <p><button data-act="newSession" data-id="${esc(id)}">Nuova sessione</button></p>
@@ -425,8 +430,18 @@ async function session(id, sub, stepParam) {
       <label class="check small"><input type="checkbox" data-change="aiExclude" data-id="${esc(r.id)}"${r.ai_excluded ? ' checked' : ''}> Prova: non includere nel testo per l'AI</label>
       <p class="row"><button class="danger mini" data-act="delRecStart" data-id="${esc(r.id)}">Elimina registrazione…</button></p><div class="delbox"></div></div>`))).join('')}
   </div>`;
-  const copyBlock = trs.length ? `<p class="row"><button data-act="cleanPrompt" data-id="${esc(id)}">Copia tutto per l'AI (testo unico da correggere)</button></p>
-      <p class="small muted">Poi apri <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>, <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a> o Claude, incolla, copia il blocco che ti restituisce e torna qui: «Incolla testo corretto». Le registrazioni segnate come prova restano fuori.</p><div id="cleanbox" hidden></div>` : '';
+  const AI_APPS = [['ChatGPT', 'https://chatgpt.com/', '#10a37f', 'GPT'], ['Gemini', 'https://gemini.google.com/app', '#4285f4', 'Ge'], ['Claude', 'https://claude.ai/new', '#d97757', 'Cl']];
+  const copyBlock = trs.length ? `<div class="card explain"><h3>Cosa stai per fare</h3><ul class="small">
+      <li>Il testo che copi è una <b>richiesta gentile</b> per un assistente (ChatGPT, Gemini o Claude).</li>
+      <li>Dentro ci sono la trascrizione e i nomi che hai scritto nel profilo.</li>
+      <li>Chiede di <b>sistemare le parole sbagliate senza inventare nulla</b>. Le registrazioni non cambiano.</li>
+      <li>Non parte niente da solo: lo incolli tu, nell'assistente che scegli. Le registrazioni segnate come prova restano fuori.</li></ul></div>
+    <p class="stepno">① Prepara il testo</p>
+    <p class="row"><button class="primary big" data-act="cleanPrompt" data-id="${esc(id)}">Prepara e copia il testo</button></p><div id="cleanbox" hidden></div>
+    <p class="stepno">② Apri un assistente e incolla</p>
+    <p class="row aibtns">${AI_APPS.map(([n, u, c, m]) => `<a class="btn big aibtn" href="${u}" target="_blank" rel="noopener"><span class="aimark" style="background:${c}">${m}</span>Apri ${n}</a>`).join('')}</p>
+    <p class="stepno">③ Torna qui con la risposta</p>
+    <p class="small muted">Copia il riquadro che ti risponde e incollalo qui sotto in «Testo corretto dall'AI».</p>` : '';
   const addTrForm = `
 <form data-form="addTranscript" data-id="${esc(id)}">
       <h3>Aggiungi trascrizione</h3>
@@ -450,7 +465,7 @@ async function session(id, sub, stepParam) {
   <div class="card">
     ${copyBlock}
     ${trs.map((t) => transcriptBlock(t, recs)).join('')}
-    ${cleanupBlock(s, consent, here)}
+    ${cleanupBlock(s, consent, here, { recs, trs })}
     ${addTrForm}
   </div>`;
   const secEx = `
@@ -559,7 +574,7 @@ async function session(id, sub, stepParam) {
         <p class="small muted">${recs.length} registrazioni in questa sessione.</p>${secAsr}
         ${trs.map((t) => transcriptBlock(t, recs)).join('')}<details><summary>Aggiungi una trascrizione a mano</summary>${addTrForm}</details>`,
       clean: `${copyBlock || '<p class="muted">Serve prima una trascrizione.</p>'}${cleanupPaste(s, consent, here)}`,
-      review: cleanupReview(s) || '<p class="muted">Serve prima il testo corretto dall\'AI.</p>',
+      review: cleanupReview(s, { recs, trs }) || '<p class="muted">Serve prima il testo corretto dall\'AI.</p>',
       extract: secEx,
       book: `<p class="row"><a class="btn" href="#book/${esc(p.id)}">Libro di famiglia</a><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza</a><a class="btn primary" href="#archive">Backup</a></p>`,
     };
@@ -605,16 +620,87 @@ async function session(id, sub, stepParam) {
   </div>`;
 }
 
-const CL_BTN = { confirmed: '✓ Giusto', to_fix: 'Correggi', ask_narrator: 'Chiedi' };
-function cleanupItems(sid, v, kind, cols) {
+// ---- review of doubts and names: one clear row per item, changes update only that row ----
+const hl = (text, needle) => {
+  const k = needle ? text.toLowerCase().indexOf(needle.toLowerCase()) : -1;
+  return k < 0 ? esc(text) : `${esc(text.slice(0, k))}<mark>${esc(text.slice(k, k + needle.length))}</mark>${esc(text.slice(k + needle.length))}`;
+};
+// The sentence of the corrected text around the AI's word, and the draft segment (with its time) where Whisper heard the original word.
+function reviewContext(v, ctx, heardWord, rightWord) {
+  const sentences = v.text.split(/\n+/).flatMap((para) => para.replace(/^\s*\[[^\]]*\]\s*/, '').split(/(?<=[.!?…])\s+/));
+  const rn = (rightWord || '').replace(/\s*\[\?\]\s*$/, '').toLowerCase();
+  const fixed = rn ? sentences.find((x) => x.toLowerCase().includes(rn)) : null;
+  let heard = null;
+  if (heardWord) for (const t of ctx.trs) {
+    const seg = t.segments.find((x) => x.text.toLowerCase().includes(heardWord.toLowerCase()));
+    if (seg) { heard = { seg, rec: ctx.recs.find((r) => r.id === t.recording_id) }; break; }
+  }
+  return { fixed, heard };
+}
+function reviewRow(sid, v, kind, i, ctx) {
+  const isD = kind === 'doubts';
+  const base = isD ? i.hypothesis : i.name.replace(/\s*\(.*$/, '');
+  const { fixed, heard } = reviewContext(v, ctx, isD ? i.draft : null, base);
+  const data = `data-id="${esc(sid)}" data-c="${esc(v.id)}" data-k="${kind}" data-i="${esc(i.id)}"`;
+  const btn = (st, label) => `<button class="mini${i.status === st ? ' primary' : ''}" data-act="clRev" ${data} data-s="${st}">${label}</button>`;
+  return `<div class="rv" data-state="${i.status}">
+    <p class="rvline">${isD ? `Whisper ha sentito: <b>${esc(i.draft)}</b> → l'AI propone: <b>${esc(i.hypothesis)}</b>` : `Nome o luogo da verificare: <b>${esc(i.name)}</b>`}</p>
+    ${i.why ? `<p class="small muted">${esc(i.why)}</p>` : ''}
+    ${fixed ? `<p class="small ctx">Nel testo corretto: «${hl(fixed, base)}»</p>` : ''}
+    ${heard ? `<p class="small ctx">Nell'audio: «${hl(heard.seg.text, i.draft)}»${heard.rec && heard.seg.start != null ? ` <button class="mini" data-act="play" data-rec="${esc(heard.rec.id)}" data-t="${heard.seg.start}">▶ Ascolta</button>` : ''}</p>` : ''}
+    <p class="row">${btn('confirmed', isD ? `✓ Sì, è ${esc(i.hypothesis)}` : '✓ Scritto bene')}<button class="mini${i.status === 'to_fix' ? ' primary' : ''}" data-act="clFixOpen">${isD ? '✎ No, si dice…' : '✎ Si scrive…'}</button>${btn('ask_narrator', '? Da chiedere al narratore')}</p>
+    <span class="rvfix" hidden><input class="rvin" value="${esc(i.correction || '')}" placeholder="Scrivi la parola giusta" autocomplete="off" autocapitalize="sentences"><button class="primary mini" data-act="clFixSave" ${data}>Salva</button><button class="mini" data-act="clFixCancel">Annulla</button></span>
+    <p class="small"><span class="badge">${esc(CLEANUP_STATES[i.status])}</span>${i.correction ? ` → <b>${esc(i.correction)}</b>` : ''}</p></div>`;
+}
+function cleanupItems(sid, v, kind, ctx) {
   const items = v[kind];
   if (!items.length) return '<p class="muted small">Nessuna voce.</p>';
   const open = items.filter((i) => i.status === 'open').length;
-  return `<table class="small"><tr>${cols.map((c) => `<th>${c}</th>`).join('')}<th>Stato</th></tr>${items.map((i) => `<tr>${cols.length === 3 ? `<td>${esc(i.draft)}</td><td>${esc(i.hypothesis)}</td><td>${esc(i.why)}</td>` : `<td>${esc(i.name)}</td>`}
-    <td><span class="badge">${esc(CLEANUP_STATES[i.status])}</span><span class="row">${Object.entries(CL_BTN).map(([st, l]) => `<button class="mini${i.status === st ? ' primary' : ''}" data-act="clRev" data-id="${esc(sid)}" data-c="${esc(v.id)}" data-k="${kind}" data-i="${esc(i.id)}" data-s="${st}">${l}</button>`).join('')}</span></td></tr>`).join('')}</table>
-  ${open ? `<p><button data-act="clRev" data-id="${esc(sid)}" data-c="${esc(v.id)}" data-k="${kind}" data-i="all" data-s="confirmed">Conferma tutti i ${open} da rivedere</button></p>` : ''}`;
+  return `${items.map((i) => reviewRow(sid, v, kind, i, ctx)).join('')}
+  ${open ? `<p><button data-act="clAll" data-n="${open}" data-id="${esc(sid)}" data-c="${esc(v.id)}" data-k="${kind}">Tutti giusti: i ${open} da rivedere</button></p>` : ''}`;
 }
-// AI-corrected text pasted back from ChatGPT / Gemini / Claude: versions are kept, the Whisper transcripts stay as they are.
+ACT.clRev = async (el) => {
+  await A.reviewCleanup(el.dataset.id, el.dataset.c, el.dataset.k, el.dataset.i, el.dataset.s);
+  await refreshReview(el.dataset.id);
+};
+ACT.addKnownNames = async (el) => {
+  const p = await A.mustGet('persons', el.dataset.id); const snap = await A.snapshot();
+  const have = new Set([p.birthplace, p.spouse_name, ...list(p.places), ...list(p.known_names)].map((x) => String(x || '').toLowerCase()));
+  const add = collectKnownNames(snap.sessions.filter((x) => x.person_id === p.id)).map((k) => k.right).filter((r) => !have.has(r.toLowerCase()));
+  await A.updatePerson(p.id, { known_names: [...list(p.known_names), ...add] });
+  toast(`Aggiunti ai nomi da riconoscere: ${add.join(', ')}`); await rerender();
+};
+ACT.clAll = async (el) => {
+  if (el.dataset.armed !== '1') { // two taps: «Tutti giusti» is not undone with one slip
+    el.dataset.armed = '1'; el.textContent = `Sicuro? Tocca ancora: segna ${el.dataset.n} voci come giuste`;
+    setTimeout(() => { if (el.isConnected) { el.dataset.armed = ''; el.textContent = `Tutti giusti: i ${el.dataset.n} da rivedere`; } }, 5000);
+    return;
+  }
+  await A.reviewCleanup(el.dataset.id, el.dataset.c, el.dataset.k, 'all', 'confirmed');
+  await refreshReview(el.dataset.id);
+};
+ACT.clFixOpen = (el) => { const f = el.closest('.rv').querySelector('.rvfix'); f.hidden = false; f.querySelector('input').focus(); };
+ACT.clFixCancel = (el) => { el.closest('.rvfix').hidden = true; };
+ACT.clFixSave = async (el) => {
+  const val = el.closest('.rvfix').querySelector('input').value.trim();
+  if (!val) return toast('Scrivi la parola giusta');
+  await A.reviewCleanup(el.dataset.id, el.dataset.c, el.dataset.k, el.dataset.i, 'to_fix', '', val);
+  toast('Salvato: la tua parola resta, il testo dell\'AI non cambia');
+  await refreshReview(el.dataset.id);
+};
+// Redraw only the review block: no jump to the top, open/closed panels kept.
+async function refreshReview(sid) {
+  const box = document.getElementById('cleanreview');
+  if (!box) return rerender();
+  const s = await A.mustGet('sessions', sid); const snap = await A.snapshot();
+  const ctx = { recs: snap.recordings.filter((r) => r.session_id === sid), trs: snap.transcripts.filter((t) => t.session_id === sid) };
+  const was = [...box.querySelectorAll('details')].map((d) => d.open);
+  const y = window.scrollY;
+  const tmp = document.createElement('div'); tmp.innerHTML = cleanupReview(s, ctx);
+  const nb = tmp.firstElementChild;
+  nb.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
+  box.replaceWith(nb); window.scrollTo(0, y);
+}
 function cleanupPaste(s, consent, from) {
   return `<div class="card"><h3>Testo corretto dall'AI</h3>
     <p class="small muted">Incolla qui la risposta dell'AI (testo corretto, dubbi, nomi). Ogni incollo crea una nuova versione «interpretazione AI»; le trascrizioni originali non cambiano.</p>
@@ -622,17 +708,18 @@ function cleanupPaste(s, consent, from) {
     ${area('cleanans', 'Incolla qui la risposta dell\'AI', '', 'id="cleanans"')}
     <p><button class="primary" data-act="clImport" data-id="${esc(s.id)}" ${consent.ai_processing ? '' : 'disabled'}>Importa testo corretto</button></p></div>`;
 }
-// Latest AI version with its doubts and names to review; empty string when nothing was pasted yet.
-function cleanupReview(s) {
+// Latest AI version: doubts and names first; the full corrected text stays closed until asked.
+function cleanupReview(s, ctx = { recs: [], trs: [] }) {
   const list = s.cleanups || []; const v = list.at(-1);
   if (!v) return '';
-  return `<div class="card"><h4>Versione ${list.length} di ${list.length} · ${esc(v.created_at.slice(0, 16).replace('T', ' '))}</h4>
-    <details open><summary><b>Testo corretto</b> <span class="badge">interpretazione AI</span></summary><div class="q" style="white-space:pre-wrap">${esc(v.text)}</div></details>
-    <details open><summary><b>Dubbi</b> (${v.doubts.length})</summary>${cleanupItems(s.id, v, 'doubts', ['Bozza', 'Ipotesi', 'Perché'])}</details>
-    <details open><summary><b>Nomi e luoghi da far verificare al narratore</b> (${v.names.length})</summary>${cleanupItems(s.id, v, 'names', ['Nome'])}</details>
+  const openD = v.doubts.filter((i) => i.status === 'open').length; const openN = v.names.filter((i) => i.status === 'open').length;
+  return `<div class="card" id="cleanreview"><h4>Versione ${list.length} di ${list.length} · ${esc(v.created_at.slice(0, 16).replace('T', ' '))} · <span class="${openD + openN ? '' : 'b-ok'}">${openD + openN ? `${openD + openN} da rivedere` : 'tutto rivisto'}</span></h4>
+    <details open><summary><b>Dubbi</b> (${v.doubts.length}${openD ? `, ${openD} da rivedere` : ''})</summary>${cleanupItems(s.id, v, 'doubts', ctx)}</details>
+    <details open><summary><b>Nomi e luoghi da far verificare</b> (${v.names.length}${openN ? `, ${openN} da rivedere` : ''})</summary>${cleanupItems(s.id, v, 'names', ctx)}</details>
+    <details><summary><b>Testo corretto</b> <span class="badge">interpretazione AI</span></summary><div class="q" style="white-space:pre-wrap">${esc(v.text)}</div></details>
     ${list.length > 1 ? `<details><summary class="muted small">Versioni precedenti (${list.length - 1})</summary>${list.slice(0, -1).reverse().map((o) => `<div class="q small"><b>${esc(o.created_at.slice(0, 16).replace('T', ' '))}</b><div style="white-space:pre-wrap">${esc(o.text)}</div></div>`).join('')}</details>` : ''}</div>`;
 }
-function cleanupBlock(s, consent, from) { return cleanupPaste(s, consent, from) + cleanupReview(s); }
+function cleanupBlock(s, consent, from, ctx) { return cleanupPaste(s, consent, from) + cleanupReview(s, ctx); }
 
 function transcriptBlock(t, recs) {
   const rec = recs.find((r) => r.id === t.recording_id);
@@ -902,21 +989,17 @@ ACT.cleanPrompt = async (el) => {
   if (!trs.length) throw new Error('Nessuna trascrizione da includere (tutte escluse come prove?)');
   // iOS refuses clipboard writes after awaits (the tap is no longer "fresh"): show the text and copy with a second, synchronous tap.
   const box = document.getElementById('cleanbox'); box.hidden = false;
-  box.innerHTML = '<p class="small">Testo pronto. Tocca «Copia»; se non basta, tieni premuto nel riquadro → Seleziona tutto → Copia.</p><textarea id="cleantext" readonly style="min-height:160px"></textarea><p><button class="primary" data-act="cleanCopy">Copia</button></p>';
-  document.getElementById('cleantext').value = buildCleanupPrompt({ person: p, session: s, transcripts: trs });
+  box.innerHTML = '<p class="small">Testo pronto. Tocca «Copia»; se non basta, apri «Vedi il testo», tieni premuto nel riquadro → Seleziona tutto → Copia.</p><p><button class="primary big" data-act="cleanCopy">Copia il testo</button></p><details><summary class="small">Vedi il testo che verrà incollato</summary><textarea id="cleantext" readonly style="min-height:160px"></textarea></details>';
+  document.getElementById('cleantext').value = buildCleanupPrompt({ person: p, session: s, transcripts: trs, corrections: collectKnownNames(snap.sessions.filter((x) => x.person_id === p.id)) });
 };
 ACT.cleanCopy = () => {
   const ta = document.getElementById('cleantext'); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
   let ok = false; try { ok = document.execCommand('copy'); } catch { /* fall through */ }
-  if (ok) toast('Copiato. Incollalo nell\'app Claude.'); else copy(ta.value);
+  if (ok) toast('Copiato. Ora aprilo nell\'assistente e incolla.'); else copy(ta.value);
 };
 ACT.clImport = async (el) => {
   const v = await A.addCleanup(el.dataset.id, document.getElementById('cleanans').value);
   toast(`Testo corretto importato: ${v.doubts.length} dubbi, ${v.names.length} nomi da verificare.`, 6000);
-  await rerender();
-};
-ACT.clRev = async (el) => {
-  await A.reviewCleanup(el.dataset.id, el.dataset.c, el.dataset.k, el.dataset.i, el.dataset.s);
   await rerender();
 };
 ACT.exImport = async (el) => {
@@ -1149,7 +1232,7 @@ async function guide() {
     ${step(4, 'Registra o importa l\'audio', 'Sessione → «1 · Intervista» (registra) o «2 · Dopo l\'intervista» → Trascrivi (importa un file)', 'Meglio con cuffie o telefono a 15–20 cm: un microfono basso peggiora la trascrizione. Una conversazione libera, senza domande, o un file importato seguono lo stesso percorso. Le prove vanno segnate: restano fuori dal testo per l\'AI.', `${chip('● Registra')} ${chip('■ Ferma e salva')} ${chip('Importa file audio')}<br>${chip('Prova: non includere nel testo per l\'AI')} ${chip('Elimina registrazione…')} (3 passaggi, toglie audio e trascrizioni)`)}
     ${step(5, 'Trascrivi tutto', 'Sessione → «2 · Dopo l\'intervista» → 1. Trascrivi', 'Scegli il modello <b>small (consigliato)</b>, tieni lo schermo acceso e attendi: circa 1,6 volte la durata dell\'audio. Funziona sul dispositivo, gratis. Il risultato è una <b>bozza</b>: nomi e dialetto avranno errori.', `${chip('Trascrivi tutto (N)')} ${chip('Correggi')} su ogni frase se vuoi sistemarla a mano`)}
     ${step(6, 'Fai correggere il testo a un\'AI', 'Sessione → «2 · Dopo l\'intervista» → 2. Correggi con l\'AI', 'Premi «Copia tutto per l\'AI», poi «Copia». Apri ChatGPT, Gemini o Claude, incolla e invia: risponde con <b>un solo blocco di codice</b>. Copialo, torna qui e incollalo in «Testo corretto dall\'AI».', `${chip('Copia tutto per l\'AI')} → ${chip('Copia')} → (nell\'AI: incolla) → ${chip('Importa testo corretto')}`)}
-    ${step(7, 'Rivedi dubbi e nomi', 'Sessione → «2 · Dopo l\'intervista» → 3. Rivedi dubbi e nomi', 'Per ogni riga scegli lo stato. Il testo corretto è una <i>interpretazione AI</i>: la trascrizione originale non cambia mai. Ogni nuovo incollo è una nuova versione.', `${chip('✓ Giusto')} ${chip('Correggi')} ${chip('Chiedi')} (da chiedere al narratore) · ${chip('Conferma tutti')}`)}
+    ${step(7, 'Rivedi dubbi e nomi', 'Sessione → «2 · Dopo l\'intervista» → 3. Rivedi dubbi e nomi (per ogni riga: «Sì, è…», «No, si dice…» e scrivi tu la parola giusta, oppure «Da chiedere al narratore»)', 'Per ogni riga scegli lo stato. Il testo corretto è una <i>interpretazione AI</i>: la trascrizione originale non cambia mai. Ogni nuovo incollo è una nuova versione.', `${chip('✓ Giusto')} ${chip('Correggi')} ${chip('Chiedi')} (da chiedere al narratore) · ${chip('Conferma tutti')}`)}
     ${step(8, 'Estrai la conoscenza e rivedila', 'Sessione → «2 · Dopo l\'intervista» → 4. Estrai la conoscenza, poi <a href="#knowledge">Revisione</a>', 'Copia la richiesta in Claude, incolla la risposta, poi controlla ogni elemento: fedele a ciò che ha detto, correggi, contesta, rifiuta.', `${chip('Prepara richiesta per Claude e copia')} → ${chip('Importa risposta')}`)}
     ${step(9, 'Libro e backup', 'Scheda della persona → Libro · <a href="#archive">Archivio</a>', 'Il Libro raccoglie gli elementi rivisti, da leggere e stampare. I dati sono solo in questo dispositivo: fai il backup spesso.', `${chip('Stampa / PDF')} ${chip('Esporta archivio')}`)}
   </div>
