@@ -58,16 +58,40 @@ export function parseCleanupAnswer(raw) {
   return { text, doubts, names };
 }
 
-export const newCleanupVersion = (parsed, { by = 'utente', supersedes = null } = {}) => ({
-  id: uid('cl_'), created_at: nowIso(), nature: 'ai_interpretation', origin: { by: 'ai-answer-pasted', pasted_by: by }, supersedes, ...parsed,
+// recording_ids: the answers (recordings) this correction covers. Missing = the whole session (versions made before answers were corrected one batch at a time).
+export const newCleanupVersion = (parsed, { by = 'utente', supersedes = null, recording_ids = null } = {}) => ({
+  id: uid('cl_'), created_at: nowIso(), nature: 'ai_interpretation', origin: { by: 'ai-answer-pasted', pasted_by: by }, supersedes, ...(recording_ids ? { recording_ids } : {}), ...parsed,
 });
+
+// The versions that together make the corrected text of a session: for each answer the LATEST version that covers it.
+// An older version stays stored (append-only) but is no longer current once every answer it covered has a newer one.
+export function currentVersions(cleanups = []) {
+  const later = new Set(); const out = []; let whole = false;
+  for (const v of [...cleanups].reverse()) {
+    if (whole) continue; // a later whole-session version replaces everything before it
+    if (!v.recording_ids) { out.push(v); whole = true; continue; }
+    if (v.recording_ids.some((id) => !later.has(id))) out.push(v);
+    v.recording_ids.forEach((id) => later.add(id));
+  }
+  return out.reverse();
+}
+// Recording ids covered by the current versions; 'all' when a whole-session version is current.
+export function coveredRecordingIds(cleanups = []) {
+  const cur = currentVersions(cleanups);
+  if (cur.some((v) => !v.recording_ids)) return 'all';
+  return new Set(cur.flatMap((v) => v.recording_ids));
+}
+// Transcribed answers that still wait for their correction (probes excluded, as in the prompt).
+export function uncorrectedRecordings({ recs = [], trs = [], cleanups = [] }) {
+  const covered = coveredRecordingIds(cleanups);
+  if (covered === 'all') return [];
+  return recs.filter((r) => !r.ai_excluded && !r.audio_missing && trs.some((t) => t.recording_id === r.id) && !covered.has(r.id));
+}
 
 // Names and spellings the user confirmed or corrected, from the latest AI version of each session. Computed on demand, never stored in the profile.
 export function collectKnownNames(sessions) {
   const out = new Map();
-  for (const s of sessions) {
-    const v = (s.cleanups || []).at(-1);
-    if (!v) continue;
+  for (const v of sessions.flatMap((s) => currentVersions(s.cleanups || []))) {
     for (const d of v.doubts) if (d.status === 'to_fix' && d.correction) out.set(d.correction.toLowerCase(), { right: d.correction, heard: d.draft });
     for (const n of v.names) {
       if (n.status === 'to_fix' && n.correction) out.set(n.correction.toLowerCase(), { right: n.correction, heard: n.name });
@@ -105,4 +129,10 @@ export function paragraphIndex(text) {
     if (m) for (const code of m[1].split(',').map((c) => c.trim()).filter(Boolean)) map.set(code, m[2].trim());
   }
   return map;
+}
+
+// Reviewed text of the whole session: the current versions in order, each with the user's review applied to this copy only.
+export function reviewedSessionText(cleanups = []) {
+  const parts = currentVersions(cleanups).map((v) => applyReview(v));
+  return { text: parts.map((r) => r.text).join('\n\n'), applied: parts.reduce((n, r) => n + r.applied, 0) };
 }

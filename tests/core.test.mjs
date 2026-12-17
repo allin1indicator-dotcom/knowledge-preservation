@@ -487,3 +487,43 @@ test('draft recording: chunks survive a crash, are recovered as one original and
   assert.equal((await listDrafts(store)).length, 0);
   assert.ok(await store.getBlob(rec.id), 'the saved original is untouched by the cleanup');
 });
+
+test('per-answer corrections: a batch covers only the waiting answers, later versions replace earlier ones', async () => {
+  const { currentVersions, uncorrectedRecordings, reviewedSessionText } = await import('../app/js/cleanup.js');
+  const { afterSteps, answerTimings } = await import('../app/js/nextstep.js');
+  const { a, s } = await setup();
+  const mk = async (n, bytes) => {
+    const rec = await a.addRecording(s.id, new Blob([new Uint8Array(bytes)], { type: 'audio/mp4' }), { original_name: `r${n}.m4a` });
+    const t = await a.addTranscript(s.id, { segments: [{ text: `risposta ${n}` }], recording_id: rec.id, source: 'imported:bracket' });
+    return { rec, t };
+  };
+  const one = await mk(1, [1, 2, 3]); const two = await mk(2, [4, 5, 6]);
+  const ans = (txt) => `Testo corretto\n[R1-s1] ${txt}\n\nDubbi\nx → y → z\n\nNomi e luoghi\nAdda`;
+  const snap = async () => { const x = await a.snapshot(); return { recs: x.recordings, trs: x.transcripts, cleanups: (await a.mustGet('sessions', s.id)).cleanups || [] }; };
+  let c = await snap();
+  assert.equal(uncorrectedRecordings(c).length, 2);
+  await a.addCleanup(s.id, ans('prima'), { recording_ids: [one.rec.id] });
+  c = await snap();
+  assert.deepEqual(uncorrectedRecordings(c).map((r) => r.id), [two.rec.id]);
+  assert.equal(afterSteps({ consent: ALL, ...c, knowledge: [] }).find((x) => x.key === 'clean').state, 'todo');
+  await a.addCleanup(s.id, ans('seconda'), { recording_ids: [two.rec.id] });
+  c = await snap();
+  assert.equal(uncorrectedRecordings(c).length, 0);
+  assert.equal(currentVersions(c.cleanups).length, 2);
+  assert.equal(afterSteps({ consent: ALL, ...c, knowledge: [] }).find((x) => x.key === 'clean').state, 'done');
+  // Re-correcting answer 1 supersedes the first version only; the old one stays stored.
+  await a.addCleanup(s.id, ans('rifatta'), { recording_ids: [one.rec.id] });
+  c = await snap();
+  assert.equal(c.cleanups.length, 3);
+  assert.deepEqual(currentVersions(c.cleanups).map((v) => v.text.split('] ')[1].trim()), ['seconda', 'rifatta']);
+  assert.match(reviewedSessionText(c.cleanups).text, /seconda[\s\S]*rifatta/);
+  // A whole-session version (no recording_ids) replaces everything before it.
+  await a.addCleanup(s.id, ans('tutto'));
+  c = await snap();
+  assert.equal(currentVersions(c.cleanups).length, 1);
+  assert.equal(uncorrectedRecordings(c).length, 0);
+  // Timings use existing timestamps only.
+  const tm = answerTimings({ recs: c.recs, trs: c.trs, cleanups: c.cleanups });
+  assert.equal(tm.rows.length, 2);
+  assert.ok(tm.median_to_correction >= 0);
+});

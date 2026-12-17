@@ -6,7 +6,7 @@ import { parseJsonAnswer } from './prompts.js';
 import { segmentsToVtt } from './transcript.js';
 import { createZip, readZip } from './zip.js';
 import { search } from './search.js';
-import { parseCleanupAnswer, newCleanupVersion, CLEANUP_STATES, applyReview, paragraphIndex } from './cleanup.js';
+import { parseCleanupAnswer, newCleanupVersion, CLEANUP_STATES, reviewedSessionText, paragraphIndex } from './cleanup.js';
 
 export class ConsentError extends Error {}
 export class IntegrityError extends Error {}
@@ -171,7 +171,7 @@ export class Archive {
     await this.requireConsent(s.person_id, 'ai_processing');
     const list = s.cleanups || []; const idx = list.findIndex((c) => c.id === cleanup_id);
     if (idx < 0) throw new ValidationError('versione del testo corretto non trovata');
-    const rev = applyReview(list[idx]); const paras = paragraphIndex(rev.text);
+    const rev = reviewedSessionText(list); const paras = paragraphIndex(rev.text);
     const recs = (await this.s.all('recordings')).filter((r) => r.session_id === session_id);
     const trs = (await this.s.all('transcripts')).filter((t) => t.session_id === session_id);
     const byPart = new Map(trs.map((t) => [recs.find((r) => r.id === t.recording_id)?.part, t]));
@@ -312,12 +312,12 @@ export class Archive {
   }
 
   // ---------- AI-corrected text of a session (append-only versions; the Whisper transcripts are never touched) ----------
-  async addCleanup(session_id, raw) {
+  async addCleanup(session_id, raw, { recording_ids = null } = {}) {
     const s = await this.mustGet('sessions', session_id);
     await this.requireConsent(s.person_id, 'ai_processing');
     const parsed = parseCleanupAnswer(raw);
     const list = s.cleanups || [];
-    const v = newCleanupVersion(parsed, { by: this.actor, supersedes: list.at(-1)?.id || null });
+    const v = newCleanupVersion(parsed, { by: this.actor, supersedes: list.at(-1)?.id || null, recording_ids });
     await this.s.put('sessions', { ...s, cleanups: [...list, v] });
     await this.log('cleanup.added', 'sessions', session_id, { version: v.id, chars: parsed.text.length, doubts: parsed.doubts.length, names: parsed.names.length });
     return v;

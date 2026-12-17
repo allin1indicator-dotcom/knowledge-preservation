@@ -1,6 +1,7 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
 
+- 2026-12-17: correzione per risposta: «Correggi le pronte (N)» fa un solo prompt per le risposte non ancora corrette; ogni incollo è una versione che copre quelle risposte (`recording_ids`), la più recente per risposta è quella corrente; `answerTimings` misura i tempi dai timestamp esistenti.
 - 2026-12-17: registrazione a prova di chiusura: ogni secondo i pezzi d'audio sono scritti nell'archivio (`draft.js`, nessun cambio di schema); se Safari chiude la pagina compare «Registrazione interrotta» con Recupera (salva l'originale, SHA-256) o Scarta (con conferma); avviso se il salvataggio di sicurezza non funziona.
 - 2026-12-17: corretto «Copiato» falso su «Prepara e copia il testo» (correzione ed estrazione dal testo rivisto): il testo stava in un riquadro chiuso e non veniva copiato; ora si apre il riquadro e si usa `navigator.clipboard`, con avviso onesto se fallisce; test e2e sul contenuto degli appunti.
 - 2026-12-17: modalità concentrata durante l'intervista (menu e banner nascosti, fascia rossa e timer grande mentre si registra) e guida a strisce in basso (`tips.js`: «Ho capito», «Sono perso?», «Non mostrare più», riattivabili da Impostazioni); tolte le regex con lookbehind (Safari < 16.4); decisione `0007` e riga di metodo in `CLAUDE.md`.

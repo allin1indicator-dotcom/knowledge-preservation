@@ -3,7 +3,7 @@ import { Archive, ConsentError } from './archive.js';
 import { IDBStore, MemoryStore } from './store.js';
 import { KNOWLEDGE_TYPES, NATURES, REVIEW_STATES, VISIBILITY, VISIBILITY_LABELS, CONSENT_SCOPES } from './schema.js';
 import { AREAS, buildPlan, suggestFollowUps, SESSION_SEQUENCE } from './interview.js';
-import { CLEANUP_STATES, collectKnownNames, applyReview } from './cleanup.js';
+import { CLEANUP_STATES, collectKnownNames, currentVersions, uncorrectedRecordings, reviewedSessionText } from './cleanup.js';
 import { buildExtractionPrompt, buildReviewedExtractionPrompt, buildCleanupPrompt, buildQuestionPrompt, parseJsonAnswer, fmtTime } from './prompts.js';
 import { parseTranscript } from './transcript.js';
 import { byPerson } from './search.js';
@@ -514,7 +514,7 @@ async function session(id, sub, stepParam) {
       <p class="small">Un assistente (ChatGPT, Gemini o Claude) sistema i nomi e le parole sbagliate della trascrizione. Non cambia nulla da solo: decidi tu cosa tenere.</p>
       <p class="steps3">① <b>Prepara il testo</b><br>② <b>Apri un assistente e incolla</b><br>③ <b>Torna qui con la risposta</b></p></div>
     <p class="stepno">① Prepara il testo</p>
-    <p class="row"><button class="primary big" data-act="cleanPrompt" data-id="${esc(id)}">Prepara e copia il testo</button></p><div id="cleanbox" hidden></div>
+    <p class="row"><button class="primary big" data-act="cleanPrompt" data-id="${esc(id)}">${(() => { const n = uncorrectedRecordings({ recs, trs, cleanups: s.cleanups || [] }).length; return n ? `Correggi le pronte (${n}) · prepara e copia` : 'Prepara e copia il testo'; })()}</button></p><div id="cleanbox" hidden></div>
     <p class="stepno">② Apri un assistente e incolla</p>
     <p class="row aibtns">${AI_APPS.map(([n, u, c, m]) => `<a class="btn big aibtn" href="${u}" target="_blank" rel="noopener"><span class="aimark" style="background:${c}">${m}</span>Apri ${n}</a>`).join('')}</p>
     <p class="small muted">Incolla il testo e invia.</p>
@@ -645,7 +645,7 @@ async function session(id, sub, stepParam) {
   // Round 2: the assistant reads the reviewed text (user's corrections applied to the sent copy only).
   const reviewedExtract = () => {
     const v = s.cleanups.at(-1);
-    const openN = [...v.doubts, ...v.names].filter((i) => i.status === 'open').length;
+    const openN = currentVersions(s.cleanups).flatMap((c) => [...c.doubts, ...c.names]).filter((i) => i.status === 'open').length;
     const form = `<p class="stepno">① Prepara il testo</p>
       <p class="row"><button class="primary big" data-act="exrPrompt" data-id="${esc(id)}" data-c="${esc(v.id)}">Prepara e copia il testo</button></p><div id="exrbox" hidden></div>
       <p class="stepno">② Apri un assistente e incolla</p>
@@ -812,14 +812,20 @@ function cleanupPaste(s, consent, from) {
 }
 // Latest AI version: doubts and names first; the full corrected text stays closed until asked.
 function cleanupReview(s, ctx = { recs: [], trs: [] }) {
-  const list = s.cleanups || []; const v = list.at(-1);
-  if (!v) return '';
-  const openD = v.doubts.filter((i) => i.status === 'open').length; const openN = v.names.filter((i) => i.status === 'open').length;
-  return `<div class="card" id="cleanreview"><h4>Versione ${list.length} di ${list.length} · ${esc(v.created_at.slice(0, 16).replace('T', ' '))} · <span class="${openD + openN ? '' : 'b-ok'}">${openD + openN ? `${openD + openN} da rivedere` : 'tutto rivisto'}</span></h4>
+  const list = s.cleanups || [];
+  const cur = currentVersions(list);
+  if (!cur.length) return '';
+  const old = list.filter((o) => !cur.includes(o));
+  const card = (v, n) => {
+    const openD = v.doubts.filter((i) => i.status === 'open').length; const openN = v.names.filter((i) => i.status === 'open').length;
+    const what = v.recording_ids ? `${v.recording_ids.length} ${v.recording_ids.length === 1 ? 'risposta' : 'risposte'}` : 'tutta la sessione';
+    return `<div class="card"><h4>Correzione ${n} · ${what} · ${esc(v.created_at.slice(0, 16).replace('T', ' '))} · <span class="${openD + openN ? '' : 'b-ok'}">${openD + openN ? `${openD + openN} da rivedere` : 'tutto rivisto'}</span></h4>
     <details open><summary><b>Dubbi</b> (${v.doubts.length}${openD ? `, ${openD} da rivedere` : ''})</summary>${cleanupItems(s.id, v, 'doubts', ctx)}</details>
     <details open><summary><b>Nomi e luoghi da far verificare</b> (${v.names.length}${openN ? `, ${openN} da rivedere` : ''})</summary>${cleanupItems(s.id, v, 'names', ctx)}</details>
-    <details><summary><b>Testo corretto</b> <span class="badge">interpretazione AI</span></summary><div class="q" style="white-space:pre-wrap">${esc(v.text)}</div></details>
-    ${list.length > 1 ? `<details><summary class="muted small">Versioni precedenti (${list.length - 1})</summary>${list.slice(0, -1).reverse().map((o) => `<div class="q small"><b>${esc(o.created_at.slice(0, 16).replace('T', ' '))}</b><div style="white-space:pre-wrap">${esc(o.text)}</div></div>`).join('')}</details>` : ''}</div>`;
+    <details><summary><b>Testo corretto</b> <span class="badge">interpretazione AI</span></summary><div class="q" style="white-space:pre-wrap">${esc(v.text)}</div></details></div>`;
+  };
+  return `<div id="cleanreview">${cur.map((v, i) => card(v, i + 1)).join('')}
+    ${old.length ? `<details><summary class="muted small">Versioni sostituite (${old.length})</summary>${old.reverse().map((o) => `<div class="q small"><b>${esc(o.created_at.slice(0, 16).replace('T', ' '))}</b><div style="white-space:pre-wrap">${esc(o.text)}</div></div>`).join('')}</details>` : ''}</div>`;
 }
 function cleanupBlock(s, consent, from, ctx) { return cleanupPaste(s, consent, from) + cleanupReview(s, ctx); }
 
@@ -1088,10 +1094,13 @@ ACT.cleanPrompt = async (el) => {
   await A.requireConsent(p.id, 'ai_processing');
   const snap = await A.snapshot();
   const recs = snap.recordings.filter((r) => r.session_id === s.id);
-  const trs = snap.transcripts.filter((t) => t.session_id === s.id).map((t) => ({ t, rec: recs.find((r) => r.id === t.recording_id) }))
-    .filter(({ rec }) => !rec?.ai_excluded).sort((x, y) => (x.rec?.part || 0) - (y.rec?.part || 0))
+  const allTrs = snap.transcripts.filter((t) => t.session_id === s.id);
+  const waiting = new Set(uncorrectedRecordings({ recs, trs: allTrs, cleanups: s.cleanups || [] }).map((r) => r.id));
+  // Manual transcripts (no recording) are only sent while the session has no correction yet.
+  const trs = allTrs.map((t) => ({ t, rec: recs.find((r) => r.id === t.recording_id) }))
+    .filter(({ rec }) => (rec ? waiting.has(rec.id) : !(s.cleanups || []).length)).sort((x, y) => (x.rec?.part || 0) - (y.rec?.part || 0))
     .map(({ t, rec }, i) => ({ label: rec ? `R${rec.part}` : `T${i + 1}`, segments: t.segments }));
-  if (!trs.length) throw new Error('Nessuna trascrizione da includere (tutte escluse come prove?)');
+  if (!trs.length) throw new Error('Nessuna risposta da correggere: tutte già corrette o escluse come prove');
   // iOS refuses clipboard writes after awaits (the tap is no longer "fresh"): show the text and copy with a second, synchronous tap.
   const box = document.getElementById('cleanbox'); box.hidden = false;
   box.innerHTML = '<p class="small">Testo pronto. Tocca «Copia»; se non basta, apri «Vedi il testo», tieni premuto nel riquadro → Seleziona tutto → Copia.</p><p><button class="primary big" data-act="cleanCopy">Copia il testo</button></p><details><summary class="small">Vedi il testo che verrà incollato</summary><textarea id="cleantext" readonly style="min-height:160px"></textarea></details>';
@@ -1111,7 +1120,10 @@ function copyFromBox(id) {
 }
 ACT.cleanCopy = () => copyFromBox('cleantext');
 ACT.clImport = async (el) => {
-  const v = await A.addCleanup(el.dataset.id, document.getElementById('cleanans').value);
+  const s0 = await A.mustGet('sessions', el.dataset.id); const snap0 = await A.snapshot();
+  // The answers this paste corrects = the ones still waiting (same rule as the prompt); none = a whole-session version.
+  const ids = uncorrectedRecordings({ recs: snap0.recordings.filter((r) => r.session_id === s0.id), trs: snap0.transcripts.filter((t) => t.session_id === s0.id), cleanups: s0.cleanups || [] }).map((r) => r.id);
+  const v = await A.addCleanup(el.dataset.id, document.getElementById('cleanans').value, { recording_ids: ids.length ? ids : null });
   toast(`Testo corretto importato: ${v.doubts.length} dubbi, ${v.names.length} nomi da verificare.`, 6000);
   await rerender();
 };
@@ -1124,7 +1136,7 @@ ACT.exrPrompt = async (el) => {
   const s = await A.mustGet('sessions', el.dataset.id); const p = await A.mustGet('persons', s.person_id);
   await A.requireConsent(p.id, 'ai_processing');
   const v = s.cleanups.find((c) => c.id === el.dataset.c);
-  const text = buildReviewedExtractionPrompt({ person: p, session: s, reviewedText: applyReview(v).text });
+  const text = buildReviewedExtractionPrompt({ person: p, session: s, reviewedText: reviewedSessionText(s.cleanups).text });
   const box = document.getElementById('exrbox'); box.hidden = false;
   box.innerHTML = '<p class="small">Testo pronto. Tocca «Copia»; se non basta, apri «Vedi il testo», tieni premuto nel riquadro → Seleziona tutto → Copia.</p><p><button class="primary big" data-act="exrCopy">Copia il testo</button></p><details><summary class="small">Vedi il testo che verrà incollato</summary><textarea id="exrtext" readonly style="min-height:160px"></textarea></details>';
   document.getElementById('exrtext').value = text;
