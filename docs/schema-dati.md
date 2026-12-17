@@ -42,3 +42,6 @@ Azioni di cancellazione registrate senza contenuti: `knowledge.deleted`, `record
 
 ## File cifrati `.kpa`
 `"KPA1"` · salt (16 byte) · IV (12) · ZIP cifrato AES-256-GCM, chiave PBKDF2-SHA256 310 000 iterazioni.
+
+## stories (racconto fedele, decisione 0008)
+Aggiunta, solo versioni: `id, person_id, chapter, title, version, supersedes, nature=ai_interpretation, origin, basis, visibility=private, paragraphs[{id,text,sources[{session_id,transcript_id,segment_id}],flags,review,correction,history}], omitted, silent_omissions`.

@@ -527,3 +527,75 @@ test('per-answer corrections: a batch covers only the waiting answers, later ver
   assert.equal(tm.rows.length, 2);
   assert.ok(tm.median_to_correction >= 0);
 });
+
+test('story: faithful editing is checked, invented or lost content is flagged', async () => {
+  const { parseStoryAnswer, checkStory, buildStoryUnits, newStory, currentStories } = await import('../app/js/story.js');
+  const { buildStoryPrompt } = await import('../app/js/prompts.js');
+  const { a, s } = await setup();
+  const rec = await a.addRecording(s.id, new Blob([new Uint8Array([9, 8, 7])], { type: 'audio/mp4' }), { original_name: 'r.m4a' });
+  const t = await a.addTranscript(s.id, { segments: [{ text: 'x' }], recording_id: rec.id, source: 'imported:bracket' });
+  await a.addCleanup(s.id, `Testo corretto
+[R${rec.part}-s1] Sono nato a Cerreto nel 1938, in una casa di pietra.
+[R${rec.part}-s2] Mio padre non faceva il vino, faceva il fabbro [?].
+[R${rec.part}-s3] Poi nel 1958 partii per la Germania.
+
+Dubbi
+x → y → z
+
+Nomi e luoghi
+Cerreto`, { recording_ids: [rec.id] });
+  const sess = await a.mustGet('sessions', s.id);
+  const units = buildStoryUnits({ sessions: [sess], recordings: [rec], transcripts: [t], areaOf: () => 'origins' });
+  assert.equal(units.length, 3);
+  const [c1, c2, c3] = units.map((u) => u.code);
+  assert.match(c1, /^S\d+R\d+-s1$/);
+  const run = (lines) => checkStory(parseStoryAnswer('```\n' + lines + '\nFINE\n```'), units, ['Cerreto']);
+  const flagsOf = (lines, i = 0) => run(lines).paragraphs[i].flags;
+
+  // Faithful: nothing flagged.
+  const good = run(`§ [${c1}] Sono nato a Cerreto nel 1938, in una casa di pietra.\n§ [${c2}] Mio padre non faceva il vino, faceva il fabbro [?].\n§ [${c3}] Poi nel 1958 partii per la Germania.`);
+  assert.deepEqual(good.paragraphs.map((p) => p.flags), [[], [], []]);
+  assert.deepEqual(good.silent, []);
+  // Invented year, invented name, dropped negation, lost [?], silent omission.
+  assert.ok(flagsOf(`§ [${c3}] Poi nel 1959 partii per la Germania.\n§ [${c1}] x`).includes('number'));
+  assert.ok(flagsOf(`§ [${c1}] Sono nato a Cerreto nel 1938 con mio zio Antonio, in una casa di pietra.`).includes('name'));
+  assert.ok(flagsOf(`§ [${c2}] Mio padre faceva il vino, faceva il fabbro [?].`).includes('negation'));
+  assert.ok(flagsOf(`§ [${c2}] Mio padre non faceva il vino, faceva il fabbro.`).includes('lost_doubt'));
+  assert.ok(flagsOf(`§ [${c1}] Sono nato a Cerreto nel 1938, in una splendida villa luminosa circondata da magnifici giardini fioriti.`).includes('novelty'));
+  assert.deepEqual(run(`§ [${c1}] Sono nato a Cerreto nel 1938, in una casa di pietra.\nESCLUSO [${c3}] ripetizione`).silent, [c2]);
+  assert.deepEqual(flagsOf('§ [S9R9-s9] Qualcosa.'), ['no_source']);
+  // Truncated or empty answers are refused.
+  assert.throws(() => parseStoryAnswer(`§ [${c1}] testo`), /FINE/);
+  assert.throws(() => parseStoryAnswer('FINE'), /paragrafi/);
+  // Stored story keeps provenance and starts unreviewed; latest version per chapter wins.
+  const st = newStory({ person_id: sess.person_id, chapter: 'origins', units, checked: good });
+  assert.equal(st.nature, 'ai_interpretation'); assert.equal(st.visibility, 'private');
+  assert.equal(st.paragraphs[0].sources[0].transcript_id, t.id);
+  const st2 = newStory({ person_id: sess.person_id, chapter: 'origins', units, checked: good, version: 2, supersedes: st.id });
+  assert.deepEqual(currentStories([st, st2], sess.person_id).map((x) => x.version), [2]);
+  // The prompt carries the rules, the sources and the continuity paragraph only.
+  const pr = buildStoryPrompt({ person: { name: 'Giuseppe', birthplace: 'Cerreto' }, chapterTitle: 'Origini', units, previousParagraph: 'Ultima riga.' });
+  assert.match(pr, /SOLO le frasi/); assert.match(pr, new RegExp(`\\[${c1}\\]`)); assert.match(pr, /ULTIMO PARAGRAFO/);
+});
+
+test('story store: versions are appended, review keeps history, export hides unreviewed stories from others', async () => {
+  const { buildStoryUnits } = await import('../app/js/story.js');
+  const { a, p, s } = await setup();
+  const rec = await a.addRecording(s.id, new Blob([new Uint8Array([5, 5, 5])], { type: 'audio/mp4' }), { original_name: 'r.m4a' });
+  const t = await a.addTranscript(s.id, { segments: [{ text: 'x' }], recording_id: rec.id, source: 'imported:bracket' });
+  await a.addCleanup(s.id, `Testo corretto\n[R${rec.part}-s1] Sono nato a Cerreto.\n\nDubbi\n\nNomi e luoghi\nCerreto`, { recording_ids: [rec.id] });
+  const units = buildStoryUnits({ sessions: [await a.mustGet('sessions', s.id)], recordings: [rec], transcripts: [t] });
+  const raw = `§ [${units[0].code}] Sono nato a Cerreto.\nFINE`;
+  const st1 = await a.addStory(p.id, 'origins', units, raw);
+  const st2 = await a.addStory(p.id, 'origins', units, raw);
+  assert.equal(st2.version, 2); assert.equal(st2.supersedes, st1.id);
+  assert.equal((await a.snapshot()).stories.length, 2);
+  await assert.rejects(a.reviewStoryParagraph(st2.id, st2.paragraphs[0].id, 'corrected', ''), /testo corretto/);
+  const r = await a.reviewStoryParagraph(st2.id, st2.paragraphs[0].id, 'corrected', 'Sono nato a Cerreto, in montagna.');
+  assert.equal(r.paragraphs[0].correction, 'Sono nato a Cerreto, in montagna.'); assert.equal(r.paragraphs[0].history.length, 1);
+  await a.setConsent(p.id, { ...ALL });
+  const full = JSON.parse(new TextDecoder().decode((await readZip(await a.exportArchive({ audience: 'private' }))).get('archive.json')));
+  assert.equal(full.stories.length, 2);
+  const fam = JSON.parse(new TextDecoder().decode((await readZip(await a.exportArchive({ audience: 'family' }))).get('archive.json')));
+  assert.equal(fam.stories.length, 0); // default visibility private
+});

@@ -38,7 +38,7 @@
 4. **Fase 4–5:** servizi premium, B2B, grafo delle conoscenze tra testimonianze, ricerca semantica e risposte con citazione obbligatoria.
 
 ## Prossimo passo
-Piano C2 (in corso): fatti copia, registrazione a pezzi con recupero, correzione per risposta a gruppi. Resta: racconto fedele dai testi rivisti (decisione 0008, tabella `stories`, `checkStory`), poi la tua prova su 10 risposte vere (tempo attivo mediano ≤ 90 s; Whisper misurato a parte).
+Piano C2 (in corso): fatti copia, registrazione a pezzi con recupero, correzione per risposta a gruppi. Fatto anche il racconto fedele (decisione 0008). Resta la tua prova su 10 risposte vere (tempo attivo mediano ≤ 90 s; Whisper misurato a parte).
 Aperto dopo la sessione del 2026-12-17 (percorso guidato, vedi `docs/decisioni/0007-percorso-guidato-e-flusso-con-l-assistente.md`):
 1. **Prova su telefono vero** dell'intero percorso: consenso → intervista (modalità concentrata, risposta salvata, Aggiungi/Rifai/Elimina, Avanti) → dopo l'intervista (6 passi) con le strisce guida. Annotare dove ci si perde.
 2. **Prova con ChatGPT vero**: prompt gentile di correzione (se esce dal formato, rialzare un po' il tono), estrazione dal testo rivisto (ids `R1-s2` e citazioni), domande nuove senza doppioni (i doppioni semantici dipendono dal prompt).

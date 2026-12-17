@@ -1,7 +1,7 @@
 // Storage adapters. Same async interface:
 //   get(table, id) · all(table) · put(table, obj) · del(table, id) · putBlob(id, blob) · getBlob(id) · delBlob(id) · blobKeys()
 // MemoryStore: tests and ephemeral use. IDBStore: browser persistence (IndexedDB).
-export const TABLES = ['persons', 'consents', 'sessions', 'recordings', 'transcripts', 'knowledge', 'questions', 'audit', 'meta'];
+export const TABLES = ['persons', 'consents', 'sessions', 'recordings', 'transcripts', 'knowledge', 'stories', 'questions', 'audit', 'meta'];
 
 const clone = (x) => (x == null ? x : structuredClone(x));
 
@@ -22,7 +22,7 @@ export class IDBStore {
   open() {
     if (this.db) return Promise.resolve(this.db);
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open(this.name, 1);
+      const req = indexedDB.open(this.name, 2);
       req.onupgradeneeded = () => {
         const db = req.result;
         for (const n of TABLES) if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: 'id' });

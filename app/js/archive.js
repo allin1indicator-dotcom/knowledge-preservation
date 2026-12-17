@@ -6,6 +6,7 @@ import { parseJsonAnswer } from './prompts.js';
 import { segmentsToVtt } from './transcript.js';
 import { createZip, readZip } from './zip.js';
 import { search } from './search.js';
+import { parseStoryAnswer, checkStory, newStory } from './story.js';
 import { parseCleanupAnswer, newCleanupVersion, CLEANUP_STATES, reviewedSessionText, paragraphIndex } from './cleanup.js';
 
 export class ConsentError extends Error {}
@@ -196,6 +197,30 @@ export class Archive {
     for (const text of qs) if (String(text).trim()) await this.addQuestion(s.person_id, { text: String(text).trim(), source: 'ai', area: 'followup' });
     await this.log('knowledge.extraction_imported', 'sessions', session_id, { model, from: 'reviewed_text', cleanup: cleanup_id, imported: imported.length, rejected: rejected.length });
     return { imported, rejected, questions: qs.length };
+  }
+  // ---------- stories (faithful editing of reviewed answers, decision 0008; append-only versions) ----------
+  async addStory(person_id, chapter, units, raw, { knownNames = [], title = '' } = {}) {
+    await this.requireConsent(person_id, 'ai_processing');
+    const checked = checkStory(parseStoryAnswer(raw), units, knownNames);
+    const prev = (await this.s.all('stories')).filter((x) => x.person_id === person_id && x.chapter === chapter).sort((a, b) => a.version - b.version).at(-1);
+    const st = newStory({ person_id, chapter, title, units, checked, supersedes: prev?.id || null, version: (prev?.version || 0) + 1, by: this.actor });
+    await this.s.put('stories', st);
+    await this.log('story.added', 'stories', st.id, { chapter, version: st.version, paragraphs: st.paragraphs.length, flagged: st.paragraphs.filter((p) => p.flags.length).length, silent: st.silent_omissions.length });
+    return st;
+  }
+  // status: confirmed | corrected (needs the corrected text). The correction wins over the AI text; each change keeps its history.
+  async reviewStoryParagraph(story_id, paragraph_id, status, correction = '') {
+    if (!['confirmed', 'corrected', 'unreviewed'].includes(status)) throw new ValidationError('stato non valido');
+    correction = String(correction || '').trim();
+    if (status === 'corrected' && !correction) throw new ValidationError('scrivi il testo corretto');
+    const st = await this.mustGet('stories', story_id);
+    const p = st.paragraphs.find((x) => x.id === paragraph_id);
+    if (!p) throw new ValidationError('paragrafo non trovato');
+    p.history.push({ at: nowIso(), by: this.actor, from: p.review.status, to: status, correction_from: p.correction, correction_to: status === 'corrected' ? correction : '' });
+    p.review = { status }; p.correction = status === 'corrected' ? correction : '';
+    await this.s.put('stories', st);
+    await this.log('story.reviewed', 'stories', story_id, { paragraph: paragraph_id, status });
+    return st;
   }
   async importExtraction(transcript_id, answer, { model = 'claude (copia/incolla)' } = {}) {
     const t = await this.mustGet('transcripts', transcript_id);
@@ -406,7 +431,7 @@ export class Archive {
   // ---------- read models ----------
   async snapshot() {
     const out = {};
-    for (const t of ['persons', 'consents', 'sessions', 'recordings', 'transcripts', 'knowledge', 'questions', 'audit']) out[t] = await this.s.all(t);
+    for (const t of ['persons', 'consents', 'sessions', 'recordings', 'transcripts', 'knowledge', 'stories', 'questions', 'audit']) out[t] = await this.s.all(t);
     return out;
   }
 
@@ -435,6 +460,8 @@ export class Archive {
       recordings: snap.recordings.filter((r) => sid.has(r.session_id)),
       transcripts: snap.transcripts.filter((t) => sid.has(t.session_id)),
       knowledge,
+      // Stories are AI-edited text: shared only once a paragraph-by-paragraph review has been done and the story's own visibility allows it.
+      stories: snap.stories.filter((x) => pid.has(x.person_id) && (full || (vis(x) && x.paragraphs.every((p) => p.review.status !== 'unreviewed')))),
       questions: full ? snap.questions.filter((q) => pid.has(q.person_id)) : [],
       audit: full ? snap.audit : [],
     };
@@ -472,7 +499,7 @@ export class Archive {
     }
     const data = JSON.parse(dec.decode(entries.get('archive.json')));
     const report = { added: {}, skipped: {}, conflicts: [] };
-    for (const table of ['persons', 'consents', 'sessions', 'transcripts', 'knowledge', 'questions', 'audit']) {
+    for (const table of ['persons', 'consents', 'sessions', 'transcripts', 'knowledge', 'stories', 'questions', 'audit']) {
       report.added[table] = 0; report.skipped[table] = 0;
       for (const x of data[table] || []) {
         const cur = await this.s.get(table, x.id);

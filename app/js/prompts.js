@@ -119,7 +119,7 @@ export function buildQuestionPrompt({ person, knownItems = [], openQuestions = [
 
 // Parse an LLM answer: tolerate code fences and leading/trailing prose.
 // Chat apps often break JSON when it is copied from the rendered page instead of a code block: «\» at the end of lines, &#x20; for spaces, markdown escapes like \_ .
-const unmangle = (t) => t
+export const unmangle = (t) => t
   .replace(/&#x20;|&#32;|&nbsp;|\u00a0/gi, ' ')
   .replace(/\\[ \t]*\n/g, '\n')
   .replace(/\\([^"\\/bfnrtu])/g, '$1');
@@ -136,4 +136,24 @@ export function parseJsonAnswer(text) {
 export function fmtTime(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
   return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+// Faithful editing of one chapter (decision 0008): the AI only reorders, joins and trims the narrator's own sentences.
+export const STORY_RULES = `Ti chiedo di montare un capitolo di memorie. Usa SOLO le frasi qui sotto, che sono parole della persona.
+Puoi: mettere i pezzi in ordine di tempo, unire frasi spezzate, togliere ripetizioni e intercalari, aggiungere al massimo 5 parole di collegamento.
+Non puoi: aggiungere fatti, nomi, luoghi, date, numeri, emozioni o spiegazioni; cambiare le parole dialettali; ammorbidire giudizi, parolacce o negazioni; togliere i [?].
+Scrivi in prima persona, con la voce della persona.
+Ogni paragrafo è una riga: § [codici delle frasi usate] testo del paragrafo
+Se escludi una frase scrivi: ESCLUSO [codice] motivo breve
+Finisci con una riga: FINE
+Rispondi SOLO con le righe, dentro UN SOLO blocco di codice (tre apici inversi), senza altro testo.`;
+
+export function buildStoryPrompt({ person, chapterTitle, units, previousParagraph = '', names = [], locked = [] }) {
+  const ctx = `Narratore: ${person?.name || 'sconosciuto'}${person?.birth_year ? `, nato nel ${person.birth_year}` : ''}${person?.birthplace ? ` a ${person.birthplace}` : ''}.`;
+  const nm = [...new Set([person?.birthplace, person?.spouse_name, ...(person?.places || []), ...(person?.known_names || []), ...names].map((x) => String(x || '').trim()).filter(Boolean))];
+  return `${STORY_RULES}\n\nCAPITOLO\n${chapterTitle}\n\nCONTESTO\n${ctx}`
+    + (previousParagraph ? `\n\nULTIMO PARAGRAFO DEL CAPITOLO PRECEDENTE (solo per continuità, non riscriverlo)\n${previousParagraph}` : '')
+    + (nm.length ? `\n\nNOMI NOTI (grafia corretta)\n${nm.join(', ')}` : '')
+    + (locked.length ? `\n\nTESTO GIÀ RIVISTO, NON TOCCARE (puoi solo collocarlo)\n${locked.map((t) => `- ${t}`).join('\n')}` : '')
+    + `\n\nFRASI (codice, testo)\n${units.map((u) => `[${u.code}] ${u.text}`).join('\n')}`;
 }

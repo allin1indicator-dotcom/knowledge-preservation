@@ -7,19 +7,24 @@ export const CHAPTERS = [
   { id: 'ideas', title: 'Idee, valori e lezioni', types: ['opinion', 'belief', 'hypothesis', 'principle', 'lesson', 'decision', 'recommendation'] },
   { id: 'facts', title: 'Fatti e osservazioni', types: ['fact', 'historical_observation'] },
 ];
+import { currentStories, storyParagraphText } from './story.js';
 const SHARED = ['family', 'organization', 'public'];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // audience 'private' = every reviewed item; 'family' = only items marked visible to family or wider.
-export function buildBook({ person, knowledge, sessions, audience = 'private' }) {
+export function buildBook({ person, knowledge, sessions, stories = [], audience = 'private' }) {
   const ses = Object.fromEntries(sessions.map((s) => [s.id, s]));
   const ok = knowledge.filter((k) => k.person_id === person.id && ['confirmed', 'corrected'].includes(k.review.status)
     && (audience === 'private' || SHARED.includes(k.visibility)));
   const order = (a, b) => (ses[a.session_id]?.date || '').localeCompare(ses[b.session_id]?.date || '') || (ses[a.session_id]?.number || 0) - (ses[b.session_id]?.number || 0) || (a.time_start ?? 0) - (b.time_start ?? 0);
   const chapters = CHAPTERS.map((c) => ({ ...c, items: ok.filter((k) => c.types.includes(k.type)).sort(order).map((k) => ({ k, session: ses[k.session_id] })) })).filter((c) => c.items.length);
   const openQuestions = knowledge.filter((k) => k.person_id === person.id && k.type === 'open_question' && ['confirmed', 'corrected'].includes(k.review.status)).map((k) => k.title);
-  return { person, audience, chapters, openQuestions, count: ok.length };
+  // Edited chapters (decision 0008): latest version per chapter; the family copy needs a shared story whose paragraphs were all reviewed.
+  const narrative = currentStories(stories, person.id)
+    .filter((st) => audience === 'private' || (SHARED.includes(st.visibility) && st.paragraphs.every((p) => p.review.status !== 'unreviewed')))
+    .map((st) => ({ id: st.id, title: st.title || st.chapter, paragraphs: st.paragraphs.map((p) => ({ text: storyParagraphText(p), reviewed: p.review.status !== 'unreviewed', flagged: p.flags.length > 0 })) }));
+  return { person, audience, chapters, narrative, openQuestions, count: ok.length };
 }
 
 export function bookBody(book, { play = false } = {}) {
@@ -30,7 +35,8 @@ export function bookBody(book, { play = false } = {}) {
     ${k.quote ? `<blockquote>«${esc(k.quote)}»</blockquote><p class="bk-sum">${esc(k.statement)}</p>` : `<p>${esc(k.statement)}</p>`}
     <p class="bk-src">Sessione ${session?.number ?? '?'}, ${esc(session?.date || '')}${k.places.length ? ` · ${esc(k.places.join(', '))}` : ''}${k.period ? ` · ${esc(k.period)}` : ''}${play && k.recording_id && k.time_start != null ? ` <button data-act="play" data-rec="${esc(k.recording_id)}" data-t="${k.time_start}">▶ Ascolta</button>` : ''}</p></section>`;
   return `<header class="bk-head"><h1>${esc(p.name)}</h1>${sub ? `<p class="bk-sub">${esc(sub)}</p>` : ''}
-    <p class="bk-note">Le parole tra virgolette sono quelle del narratore. I riassunti sono stati preparati con l'aiuto di un'intelligenza artificiale e riletti da una persona. Opinioni e ricordi sono riportati come sono stati raccontati.</p></header>
+    <p class="bk-note">Le parole tra virgolette sono quelle del narratore. I capitoli raccontati sono montati con l'aiuto di un'intelligenza artificiale usando solo le sue frasi, e riletti da una persona. I riassunti sono stati preparati con l'aiuto di un'intelligenza artificiale e riletti da una persona. Opinioni e ricordi sono riportati come sono stati raccontati.</p></header>
+    ${book.narrative?.length ? `${book.narrative.map((c, i) => `<article class="bk-chap"><h2>${i + 1}. ${esc(c.title)}</h2>${c.paragraphs.map((p) => `<p>${esc(p.text)}</p>`).join('')}</article>`).join('')}<h2 class="bk-appendix">Le parole come sono state dette</h2>` : ''}
     ${book.chapters.map((c, i) => `<article class="bk-chap"><h2>${i + 1}. ${esc(c.title)}</h2>${c.items.map(item).join('')}</article>`).join('') || '<p>Nessun elemento rivisto: conferma o correggi prima la conoscenza estratta.</p>'}
     ${book.openQuestions.length ? `<article class="bk-chap"><h2>Da raccontare ancora</h2><ul>${book.openQuestions.map((q) => `<li>${esc(q)}</li>`).join('')}</ul></article>` : ''}`;
 }

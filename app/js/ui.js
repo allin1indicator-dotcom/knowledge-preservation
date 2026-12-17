@@ -11,6 +11,8 @@ import { canRecord, Recorder, pickMime } from './recorder.js';
 import { DraftWriter, listDrafts, assembleDraft, dropDraft } from './draft.js';
 import { encryptBytes, decryptBytes, isEncrypted } from './crypto-box.js';
 import { extractWithClaude, questionsWithClaude, transcribeWithOpenAI, DEFAULT_CLAUDE_MODEL, DEFAULT_TRANSCRIBE_MODEL } from './ai.js';
+import { buildStoryUnits, currentStories, storyParagraphText, FLAG_LABELS } from './story.js';
+import { buildStoryPrompt } from './prompts.js';
 import { buildBook, bookBody, bookHtml, BOOK_CSS } from './book.js';
 import { slug } from './util.js';
 import { nextStep, afterSteps } from './nextstep.js';
@@ -90,7 +92,7 @@ const badgeNature = (n) => `<span class="badge ${n === 'ai_interpretation' ? 'b-
 const badgeReview = (r) => `<span class="badge ${r === 'confirmed' || r === 'corrected' ? 'b-ok' : r === 'rejected' || r === 'contested' ? 'b-bad' : 'b-ai'}">${esc(REVIEW_STATES[r])}</span>`;
 
 // ---------- routing ----------
-const views = { home, person, session, knowledge, book: bookView, search: searchView, archive: archiveView, settings: settingsView, guide };
+const views = { home, person, session, knowledge, book: bookView, story: storyView, search: searchView, archive: archiveView, settings: settingsView, guide };
 let current = '';
 // Backup banner: honest about what it knows (last full export vs changes made after it).
 async function updateStatus() {
@@ -223,7 +225,7 @@ let bookAudience = 'private';
 async function bookView(id) {
   const snap = await A.snapshot();
   const person = await A.mustGet('persons', id);
-  const book = buildBook({ person, knowledge: snap.knowledge, sessions: snap.sessions, audience: bookAudience });
+  const book = buildBook({ person, knowledge: snap.knowledge, sessions: snap.sessions, stories: snap.stories, audience: bookAudience });
   app.innerHTML = `<style>${BOOK_CSS.replace(/body\{[^}]*\}/, '')}@media print{.top,.no-print,#toast{display:none!important}}</style>
   <p class="small no-print"><a href="#person/${esc(id)}">← ${esc(person.name)}</a></p>
   <div class="card no-print"><div class="row"><label for="bk-aud">Copia per</label><select id="bk-aud" data-change="bookAudience" data-id="${esc(id)}">${opt({ private: 'Me (tutto ciò che hai rivisto)', family: 'La famiglia (solo elementi resi visibili)' }, bookAudience)}</select>
@@ -235,11 +237,86 @@ ACT.bookAudience = async (el) => { bookAudience = el.value; await bookView(el.da
 ACT.bookPrint = () => window.print();
 ACT.bookShare = async (el) => {
   const snap = await A.snapshot(); const person = await A.mustGet('persons', el.dataset.id);
-  const html = bookHtml(buildBook({ person, knowledge: snap.knowledge, sessions: snap.sessions, audience: bookAudience }));
+  const html = bookHtml(buildBook({ person, knowledge: snap.knowledge, sessions: snap.sessions, stories: snap.stories, audience: bookAudience }));
   const file = new File([html], `libro_${slug(person.name)}.html`, { type: 'text/html' });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: file.name }); } catch (e) { if (e.name !== 'AbortError') throw e; } } else download(file, file.name);
 };
 
+
+// ---------- story: reviewed answers edited into chapters (decision 0008) ----------
+const STORY_WORDS = 2500; // above this many source words a chapter is split into parts; no summary of earlier text is ever passed on
+async function storyChapters(personId) {
+  const snap = await A.snapshot();
+  const qArea = new Map(snap.questions.map((q) => [q.id, q.area]));
+  const areaOf = (qid) => { const pre = String(qid || '').split('.')[0]; return AREAS.some((a) => a.id === pre) ? pre : (qArea.get(qid) && AREAS.some((a) => a.id === qArea.get(qid)) ? qArea.get(qid) : 'other'); };
+  const units = buildStoryUnits({ sessions: snap.sessions.filter((x) => x.person_id === personId), recordings: snap.recordings, transcripts: snap.transcripts, areaOf });
+  const order = [...AREAS.map((a) => a.id), 'other'];
+  const chapters = [];
+  for (const area of order) {
+    const us = units.filter((u) => u.area === area);
+    if (!us.length) continue;
+    const title = AREAS.find((a) => a.id === area)?.title || 'Altri ricordi';
+    const parts = [[]]; let n = 0;
+    for (const u of us) { const w = u.text.split(/\s+/).length; if (n + w > STORY_WORDS && parts.at(-1).length) { parts.push([]); n = 0; } parts.at(-1).push(u); n += w; }
+    parts.forEach((pu, i) => chapters.push({ key: parts.length > 1 ? `${area}:${i + 1}` : area, title: parts.length > 1 ? `${title} (parte ${i + 1})` : title, units: pu }));
+  }
+  return { chapters, snap };
+}
+async function storyView(id) {
+  const person = await A.mustGet('persons', id);
+  const { chapters, snap } = await storyChapters(id);
+  const cur = new Map(currentStories(snap.stories, id).map((x) => [x.chapter, x]));
+  const card = (c) => {
+    const st = cur.get(c.key);
+    const unrev = st ? st.paragraphs.filter((p) => p.review.status === 'unreviewed').length : 0;
+    const paras = st ? st.paragraphs.map((p) => `<div class="q"><p style="white-space:pre-wrap">${esc(storyParagraphText(p))}</p>
+      ${p.flags.length ? `<p class="b-bad small">⚠ ${p.flags.map((f) => esc(FLAG_LABELS[f] || f)).join(' · ')}</p>` : ''}
+      <p class="small muted">Da ${p.sources.length} frasi dette${p.review.status === 'unreviewed' ? '' : ` · ${p.review.status === 'confirmed' ? 'confermato' : 'corretto da te'}`}</p>
+      <p class="row"><button data-act="stOk" data-s="${esc(st.id)}" data-p="${esc(p.id)}">Va bene</button><button data-act="stFix" data-s="${esc(st.id)}" data-p="${esc(p.id)}">Correggi</button></p></div>`).join('') : '';
+    return `<div class="card"><h3>${esc(c.title)}</h3><p class="small muted">${c.units.length} brani rivisti${st ? ` · versione ${st.version} · ${unrev ? `${unrev} paragrafi da rivedere` : 'tutto rivisto'}` : ''}</p>
+      ${st?.silent_omissions?.length ? `<p class="warnbox small"><b>${st.silent_omissions.length} brani non usati e non dichiarati:</b> ${st.silent_omissions.map(esc).join(', ')}. Rifai il capitolo o aggiungili a mano.</p>` : ''}
+      ${st?.omitted?.length ? `<details><summary class="small">Brani esclusi dall'assistente (${st.omitted.length})</summary>${st.omitted.map((o) => `<p class="small">${esc(o.code)}: ${esc(o.reason)}</p>`).join('')}</details>` : ''}
+      ${paras}
+      <details ${st ? '' : 'open'}><summary><b>${st ? 'Rifai il capitolo' : 'Prepara il capitolo'}</b></summary>
+        <p class="row"><button class="primary big" data-act="stPrompt" data-p="${esc(id)}" data-c="${esc(c.key)}">Prepara e copia</button></p><div id="stbox-${esc(c.key)}" hidden></div>
+        <p class="row aibtns">${['ChatGPT|https://chatgpt.com/', 'Claude|https://claude.ai/new'].map((x) => `<a class="btn" href="${x.split('|')[1]}" target="_blank" rel="noopener">Apri ${x.split('|')[0]}</a>`).join('')}</p>
+        <label for="stans-${esc(c.key)}">Incolla qui la risposta</label><textarea id="stans-${esc(c.key)}"></textarea>
+        <p><button class="primary" data-act="stImport" data-p="${esc(id)}" data-c="${esc(c.key)}">Importa il capitolo</button></p></details></div>`;
+  };
+  app.innerHTML = `<p class="small"><a href="#person/${esc(id)}">← ${esc(person.name)}</a></p><h1>Racconto per capitoli</h1>
+    <div class="card explain"><p class="small">L'assistente non scrive: mette in ordine e unisce le frasi che la persona ha detto, già corrette da te. Ogni paragrafo ha le sue fonti. Se vede qualcosa di nuovo (numero, nome, parole in più, negazioni cambiate, dubbio sparito) lo segna con ⚠: controlla quelli.</p></div>
+    ${chapters.length ? chapters.map(card).join('') : '<p class="muted">Nessun testo corretto e rivisto: prima correggi le risposte con l\'assistente (dopo l\'intervista, passo 2).</p>'}
+    <p class="row"><a class="btn" href="#book/${esc(id)}">Vai al libro</a></p>`;
+}
+ACT.stPrompt = async (el) => {
+  const p = await A.mustGet('persons', el.dataset.p); await A.requireConsent(p.id, 'ai_processing');
+  const { chapters, snap } = await storyChapters(p.id);
+  const i = chapters.findIndex((c) => c.key === el.dataset.c); const c = chapters[i];
+  const stories = new Map(currentStories(snap.stories, p.id).map((x) => [x.chapter, x]));
+  const prev = stories.get(chapters[i - 1]?.key)?.paragraphs.at(-1);
+  const mine = stories.get(c.key);
+  const locked = (mine?.paragraphs || []).filter((x) => x.review.status !== 'unreviewed').map(storyParagraphText);
+  const text = buildStoryPrompt({ person: p, chapterTitle: c.title, units: c.units, previousParagraph: prev ? storyParagraphText(prev) : '', names: collectKnownNames(snap.sessions.filter((x) => x.person_id === p.id)).map((k) => k.right), locked });
+  const box = document.getElementById(`stbox-${c.key}`); box.hidden = false;
+  box.innerHTML = '<p class="small">Testo pronto. Tocca «Copia».</p><p><button class="primary big" data-act="stCopy" data-c="' + esc(c.key) + '">Copia il testo</button></p><details><summary class="small">Vedi il testo</summary><textarea id="sttext-' + esc(c.key) + '" readonly style="min-height:160px"></textarea></details>';
+  document.getElementById(`sttext-${c.key}`).value = text;
+};
+ACT.stCopy = (el) => copyFromBox(`sttext-${el.dataset.c}`);
+ACT.stImport = async (el) => {
+  const p = await A.mustGet('persons', el.dataset.p);
+  const { chapters, snap } = await storyChapters(p.id);
+  const c = chapters.find((x) => x.key === el.dataset.c);
+  const st = await A.addStory(p.id, c.key, c.units, document.getElementById(`stans-${c.key}`).value, { title: c.title, knownNames: [p.birthplace, p.spouse_name, ...list(p.places), ...list(p.known_names), ...collectKnownNames(snap.sessions.filter((x) => x.person_id === p.id)).map((k) => k.right)].filter(Boolean) });
+  toast(`Capitolo importato: ${st.paragraphs.length} paragrafi, ${st.paragraphs.filter((x) => x.flags.length).length} da controllare.`, 6000);
+  await storyView(p.id);
+};
+ACT.stOk = async (el) => { await A.reviewStoryParagraph(el.dataset.s, el.dataset.p, 'confirmed'); await storyView((await A.mustGet('stories', el.dataset.s)).person_id); };
+ACT.stFix = async (el) => {
+  const st = await A.mustGet('stories', el.dataset.s); const par = st.paragraphs.find((x) => x.id === el.dataset.p);
+  const t = window.prompt('Scrivi il testo giusto del paragrafo:', storyParagraphText(par));
+  if (t == null) return;
+  await A.reviewStoryParagraph(st.id, par.id, 'corrected', t); await storyView(st.person_id);
+};
 // «Cosa fare ora» for a person: the next step of the latest session, computed from state only.
 function personNext(p, snap, consent) {
   const sessions = snap.sessions.filter((x) => x.person_id === p.id).sort((a, b) => a.number - b.number);
@@ -670,7 +747,7 @@ async function session(id, sub, stepParam) {
       review: cleanupReview(s, { recs, trs }) || '<p class="muted">Serve prima il testo corretto dall\'AI.</p>',
       extract: s.cleanups?.length ? reviewedExtract() : `<p class="small muted">Meglio prima correggere con l'assistente (passo 2): l'estrazione parte dal testo rivisto.</p>${secEx}`,
       knowledge: `<p>${ctx.knowledge.length} elementi estratti, ${ctx.knowledge.filter((k) => k.review?.status === 'unreviewed').length} da rivedere.</p><a class="btn primary big" href="#knowledge/${esc(p.id)}">Rivedi gli elementi →</a>`,
-      book: `<p class="row"><a class="btn" href="#book/${esc(p.id)}">Libro di famiglia</a><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza</a><a class="btn primary" href="#archive">Backup</a></p>`,
+      book: `<p class="row"><a class="btn primary" href="#story/${esc(p.id)}">Racconto per capitoli</a><a class="btn" href="#book/${esc(p.id)}">Libro di famiglia</a><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza</a><a class="btn primary" href="#archive">Backup</a></p>`,
     };
     return `${back(base, 'Sessione')}<h1>Dopo l'intervista · ${esc(p.name)}</h1>${nextBox}
       ${steps.map((st, i) => `<details class="step ${st.state}" ${st.key === want ? 'open' : ''}><summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted">${esc(st.note)}</span></span><span class="who who-${st.who}">${{ app: 'App', ai: 'Assistente', you: 'Tu' }[st.who]}</span><span class="badge">${badge[st.state]}</span></summary><div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
