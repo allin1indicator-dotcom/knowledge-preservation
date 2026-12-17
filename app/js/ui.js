@@ -431,17 +431,16 @@ async function session(id, sub, stepParam) {
       <p class="row"><button class="danger mini" data-act="delRecStart" data-id="${esc(r.id)}">Elimina registrazione…</button></p><div class="delbox"></div></div>`))).join('')}
   </div>`;
   const AI_APPS = [['ChatGPT', 'https://chatgpt.com/', '#10a37f', 'GPT'], ['Gemini', 'https://gemini.google.com/app', '#4285f4', 'Ge'], ['Claude', 'https://claude.ai/new', '#d97757', 'Cl']];
-  const copyBlock = trs.length ? `<div class="card explain"><h3>Cosa stai per fare</h3><ul class="small">
-      <li>Il testo che copi è una <b>richiesta gentile</b> per un assistente (ChatGPT, Gemini o Claude).</li>
-      <li>Dentro ci sono la trascrizione e i nomi che hai scritto nel profilo.</li>
-      <li>Chiede di <b>sistemare le parole sbagliate senza inventare nulla</b>. Le registrazioni non cambiano.</li>
-      <li>Non parte niente da solo: lo incolli tu, nell'assistente che scegli. Le registrazioni segnate come prova restano fuori.</li></ul></div>
+  const copyBlock = trs.length ? `<div class="card explain"><h3>Come funziona</h3>
+      <p class="small">Un assistente (ChatGPT, Gemini o Claude) sistema i nomi e le parole sbagliate della trascrizione. Non cambia nulla da solo: decidi tu cosa tenere.</p>
+      <p class="steps3">① <b>Prepara il testo</b><br>② <b>Apri un assistente e incolla</b><br>③ <b>Torna qui con la risposta</b></p></div>
     <p class="stepno">① Prepara il testo</p>
     <p class="row"><button class="primary big" data-act="cleanPrompt" data-id="${esc(id)}">Prepara e copia il testo</button></p><div id="cleanbox" hidden></div>
     <p class="stepno">② Apri un assistente e incolla</p>
     <p class="row aibtns">${AI_APPS.map(([n, u, c, m]) => `<a class="btn big aibtn" href="${u}" target="_blank" rel="noopener"><span class="aimark" style="background:${c}">${m}</span>Apri ${n}</a>`).join('')}</p>
+    <p class="small muted">Incolla il testo e invia.</p>
     <p class="stepno">③ Torna qui con la risposta</p>
-    <p class="small muted">Copia il riquadro che ti risponde e incollalo qui sotto in «Testo corretto dall'AI».</p>` : '';
+    <p class="small muted">Copia la risposta dell'assistente e incollala qui sotto.</p>` : '';
   const addTrForm = `
 <form data-form="addTranscript" data-id="${esc(id)}">
       <h3>Aggiungi trascrizione</h3>
@@ -702,8 +701,8 @@ async function refreshReview(sid) {
   box.replaceWith(nb); window.scrollTo(0, y);
 }
 function cleanupPaste(s, consent, from) {
-  return `<div class="card"><h3>Testo corretto dall'AI</h3>
-    <p class="small muted">Incolla qui la risposta dell'AI (testo corretto, dubbi, nomi). Ogni incollo crea una nuova versione «interpretazione AI»; le trascrizioni originali non cambiano.</p>
+  return `<div class="card"><h3>Incolla la risposta</h3>
+    <p class="small muted">Ogni incollo è una nuova versione. Le trascrizioni originali non cambiano.</p>
     ${consent.ai_processing ? '' : `<p class="warnbox small"><b>Manca il consenso all'elaborazione AI</b> <a href="${consentHref(s.person_id, from || `session/${s.id}/after`)}">Registralo ora</a>.</p>`}
     ${area('cleanans', 'Incolla qui la risposta dell\'AI', '', 'id="cleanans"')}
     <p><button class="primary" data-act="clImport" data-id="${esc(s.id)}" ${consent.ai_processing ? '' : 'disabled'}>Importa testo corretto</button></p></div>`;
