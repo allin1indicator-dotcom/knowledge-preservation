@@ -7,7 +7,8 @@ import { CLEANUP_STATES, collectKnownNames, applyReview } from './cleanup.js';
 import { buildExtractionPrompt, buildReviewedExtractionPrompt, buildCleanupPrompt, buildQuestionPrompt, parseJsonAnswer, fmtTime } from './prompts.js';
 import { parseTranscript } from './transcript.js';
 import { byPerson } from './search.js';
-import { canRecord, Recorder } from './recorder.js';
+import { canRecord, Recorder, pickMime } from './recorder.js';
+import { DraftWriter, listDrafts, assembleDraft, dropDraft } from './draft.js';
 import { encryptBytes, decryptBytes, isEncrypted } from './crypto-box.js';
 import { extractWithClaude, questionsWithClaude, transcribeWithOpenAI, DEFAULT_CLAUDE_MODEL, DEFAULT_TRANSCRIBE_MODEL } from './ai.js';
 import { buildBook, bookBody, bookHtml, BOOK_CSS } from './book.js';
@@ -104,6 +105,38 @@ async function updateStatus() {
   box.hidden = false; box.className = `statusbar ${cls}`;
   box.innerHTML = `<span class="dot" aria-hidden="true"></span><span>${esc(text)}</span>${cls === 'ok' ? '' : '<a href="#archive">Esporta ora</a>'}`;
 }
+// Recording interrupted (tab closed, Safari killed): its chunks are still in storage. Offer to save them as a recording.
+async function showDrafts() {
+  const status = document.getElementById('status'); if (!status) return;
+  let bar = document.getElementById('draftbar');
+  const drafts = await listDrafts(store, recorder?.draft?.id || null);
+  if (!drafts.length) { bar?.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'draftbar'; bar.className = 'statusbar bad'; bar.setAttribute('role', 'status');
+    status.after(bar);
+    bar.addEventListener('click', async (e) => {
+      const b = e.target.closest('button[data-draft]'); if (!b) return;
+      try { if (b.dataset.act === 'recover') await recoverDraft(b.dataset.draft); else await discardDraft(b.dataset.draft); } catch (err) { console.error(err); toast(err.message, 8000); }
+      await showDrafts();
+    });
+  }
+  bar.innerHTML = drafts.map((d) => `<span>Registrazione interrotta (${new Date(d.meta.started_at || Date.now()).toLocaleString('it', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}, circa ${Math.max(1, Math.round(d.count / 60))} min recuperabili)</span> <button class="mini primary" data-draft="${esc(d.id)}" data-act="recover">Recupera</button> <button class="mini" data-draft="${esc(d.id)}" data-act="discard">Scarta</button>`).join('<br>');
+}
+async function recoverDraft(id) {
+  const { blob, meta, count } = await assembleDraft(store, id);
+  try { await A.addRecording(meta.sessionId, blob, { source: 'recorded', duration: count, question_id: meta.questionId || null }); } catch (e) {
+    download(blob, `registrazione-recuperata-${Date.now()}.${blob.type.includes('mp4') ? 'm4a' : 'webm'}`);
+    throw new Error(`Salvataggio non riuscito (${e.message}): il file è stato scaricato e la bozza resta qui.`);
+  }
+  await dropDraft(store, id);
+  toast('Registrazione recuperata e salvata nella sessione', 6000);
+  await rerender();
+}
+async function discardDraft(id) {
+  if (!confirm('Scartare la registrazione interrotta? Non si può annullare.')) return;
+  await dropDraft(store, id);
+  toast('Bozza scartata');
+}
 async function route() {
   const [view, id, sub, step] = (location.hash.slice(1) || 'home').split('/');
   current = view;
@@ -112,6 +145,7 @@ async function route() {
   document.querySelector('.top details.more')?.removeAttribute('open');
   document.querySelectorAll('.top nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#${view}`));
   updateStatus().catch(() => {});
+  showDrafts().catch(() => {});
   try { await (views[view] || home)(id ? decodeURIComponent(id) : null, sub, step); placeTipbar(); } catch (e) { console.error(e); app.innerHTML = `<div class="card warnbox"><p>Errore: ${esc(e.message)}</p></div>`; }
 }
 const rerender = async () => { await route(); restoreRecUI(); };
@@ -866,9 +900,10 @@ ACT.recStart = async (el) => {
 };
 async function startRecorder(sessionId, questionId, redoOf = null) {
   if (recorder) throw new Error('Una registrazione è già in corso: fermala prima.');
-  const rec = new Recorder({ onTick: (t) => { const c = document.getElementById('clock'); if (c) c.textContent = fmtTime(t); } });
-  await rec.start();
-  recorder = Object.assign(rec, { sessionId, questionId, redoOf });
+  const draft = new DraftWriter(store, { sessionId, questionId, redoOf, mime: pickMime() || 'audio/webm' });
+  const rec = new Recorder({ onTick: (t) => { const c = document.getElementById('clock'); if (c) c.textContent = fmtTime(t); if (draft.failed && !rec.warned) { rec.warned = true; toast('Attenzione: il salvataggio di sicurezza non funziona. Registra anche con Memo Vocali.', 8000); } }, onChunk: (b) => draft.add(b) });
+  try { await rec.start(); } catch (e) { await draft.drop(); throw e; }
+  recorder = Object.assign(rec, { sessionId, questionId, redoOf, draft });
 }
 // One answer = one original recording linked to its question; the question is marked as asked.
 ACT.qRecStart = async (el) => {
@@ -877,11 +912,11 @@ ACT.qRecStart = async (el) => {
   toast('Registrazione avviata: parla, poi «Ferma e salva»');
 };
 ACT.qRecStop = async (el) => {
-  const { questionId, sessionId, redoOf } = recorder;
+  const { questionId, sessionId, redoOf, draft } = recorder;
   const { blob, duration } = await recorder.stop();
   recorder = null;
   let rec;
-  try { rec = await A.addRecording(sessionId, blob, { source: 'recorded', duration, question_id: questionId }); } catch (e) {
+  try { rec = await A.addRecording(sessionId, blob, { source: 'recorded', duration, question_id: questionId }); await draft.drop(); } catch (e) {
     download(blob, `registrazione-non-salvata-${Date.now()}.${blob.type.includes('mp4') ? 'm4a' : 'webm'}`);
     throw new Error(`Salvataggio non riuscito (${e.message}): il file è stato scaricato per non perderlo.`);
   }
@@ -925,10 +960,12 @@ ACT.recPause = async (el) => {
   if (recorder.state === 'recording') { recorder.pause(); el.textContent = 'Riprendi'; } else { recorder.resume(); el.textContent = 'Pausa'; }
 };
 ACT.recStop = async (el) => {
+  const draft = recorder.draft;
   const { blob, duration } = await recorder.stop();
   recorder = null;
   try {
     await A.addRecording(el.dataset.id, blob, { source: 'recorded', duration });
+    await draft.drop();
     toast('Registrazione salvata');
   } catch (e) {
     download(blob, `registrazione-non-salvata-${Date.now()}.${blob.type.includes('mp4') ? 'm4a' : 'webm'}`);

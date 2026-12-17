@@ -464,3 +464,26 @@ test('guide strips: every live state, every after-interview step and the consent
   const need = ['live-start', 'live-question', 'live-recording', 'live-saved', 'consent', ...afterSteps({ consent: ALL }).map((x) => `after-${x.key}`)];
   for (const k of need) { assert.ok(TIPS[k], k); assert.ok(TIPS[k].length <= 160, `${k} is too long for a 2-line strip`); }
 });
+
+test('draft recording: chunks survive a crash, are recovered as one original and cleaned up', async () => {
+  const { DraftWriter, listDrafts, assembleDraft, dropDraft } = await import('../app/js/draft.js');
+  const { a, s } = await setup();
+  const store = a.s;
+  const w = new DraftWriter(store, { sessionId: s.id, questionId: 'origins.01', mime: 'audio/mp4' });
+  for (const bytes of [[1, 2], [3, 4], [5, 6]]) w.add(new Blob([new Uint8Array(bytes)]));
+  await w.flush(); // the tab is "killed" here: no drop()
+  const empty = new DraftWriter(store, { sessionId: s.id, mime: 'audio/mp4' }); await empty.flush();
+  assert.equal((await listDrafts(store, w.id)).length, 0, 'the active draft is excluded');
+  const found = await listDrafts(store);
+  assert.equal(found.length, 1, 'the draft without chunks is removed, the real one is offered');
+  assert.equal(found[0].count, 3);
+  const { blob, meta } = await assembleDraft(store, w.id);
+  assert.equal(blob.type, 'audio/mp4');
+  assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [1, 2, 3, 4, 5, 6]);
+  const rec = await a.addRecording(meta.sessionId, blob, { source: 'recorded', question_id: meta.questionId });
+  assert.equal(rec.sha256, await sha256Hex(blob));
+  assert.equal(rec.question_id, 'origins.01');
+  await dropDraft(store, w.id);
+  assert.equal((await listDrafts(store)).length, 0);
+  assert.ok(await store.getBlob(rec.id), 'the saved original is untouched by the cleanup');
+});

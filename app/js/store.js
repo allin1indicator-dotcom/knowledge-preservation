@@ -1,5 +1,5 @@
 // Storage adapters. Same async interface:
-//   get(table, id) · all(table) · put(table, obj) · del(table, id) · putBlob(id, blob) · getBlob(id) · delBlob(id)
+//   get(table, id) · all(table) · put(table, obj) · del(table, id) · putBlob(id, blob) · getBlob(id) · delBlob(id) · blobKeys()
 // MemoryStore: tests and ephemeral use. IDBStore: browser persistence (IndexedDB).
 export const TABLES = ['persons', 'consents', 'sessions', 'recordings', 'transcripts', 'knowledge', 'questions', 'audit', 'meta'];
 
@@ -14,6 +14,7 @@ export class MemoryStore {
   async putBlob(id, blob) { this.blobs.set(id, blob); }
   async getBlob(id) { return this.blobs.get(id) || null; }
   async delBlob(id) { this.blobs.delete(id); }
+  async blobKeys() { return [...this.blobs.keys()]; }
 }
 
 export class IDBStore {
@@ -48,6 +49,7 @@ export class IDBStore {
   putBlob(id, blob) { return this.tx('blobs', 'readwrite', (s) => s.put(blob, id)); }
   async getBlob(id) { return (await this.tx('blobs', 'readonly', (s) => s.get(id))) || null; }
   delBlob(id) { return this.tx('blobs', 'readwrite', (s) => s.delete(id)); }
+  async blobKeys() { return (await this.tx('blobs', 'readonly', (s) => s.getAllKeys())) || []; }
   // Ask the browser not to evict data under storage pressure (Safari honours it for Home Screen apps).
   static async persist() { try { return await navigator.storage?.persist?.(); } catch { return false; } }
 }

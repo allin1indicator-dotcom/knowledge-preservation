@@ -1,6 +1,6 @@
 // In-browser audio recording (MediaRecorder). Safari/iPadOS produces audio/mp4, Chromium audio/webm.
-// Chunks are kept every second so a crash loses at most the last second; the caller saves the
-// final Blob as the original recording.
+// Chunks arrive every second and are handed to onChunk (the caller writes them to storage: see draft.js),
+// so a crash loses seconds, not the answer; the caller saves the final Blob as the original recording.
 export const canRecord = () => typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 
 export function pickMime() {
@@ -9,13 +9,13 @@ export function pickMime() {
 }
 
 export class Recorder {
-  constructor({ onTick } = {}) { this.onTick = onTick; this.chunks = []; this.rec = null; this.stream = null; this.started = 0; this.paused = 0; }
+  constructor({ onTick, onChunk } = {}) { this.onTick = onTick; this.onChunk = onChunk; this.chunks = []; this.rec = null; this.stream = null; this.started = 0; this.paused = 0; }
   async start() {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
     const mimeType = pickMime();
     this.rec = new MediaRecorder(this.stream, mimeType ? { mimeType, audioBitsPerSecond: 128000 } : undefined);
     this.chunks = [];
-    this.rec.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
+    this.rec.ondataavailable = (e) => { if (e.data.size) { this.chunks.push(e.data); this.onChunk?.(e.data); } };
     this.rec.start(1000);
     this.started = Date.now();
     this.timer = setInterval(() => this.onTick?.(this.elapsed()), 500);
