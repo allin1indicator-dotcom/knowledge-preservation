@@ -382,9 +382,11 @@ test('nextStep follows the session state', () => {
   assert.equal(nextStep({ ...done, trs: [tr], cleanups: [cl] }).go, 'after:review');
   const reviewed = { doubts: [{ status: 'confirmed' }], names: [] };
   assert.equal(nextStep({ ...done, trs: [tr], cleanups: [reviewed] }).go, 'after:extract');
-  const all = { ...done, trs: [tr], cleanups: [reviewed], knowledge: [{ transcript_id: 't1' }] };
+  const fresh = { ...done, trs: [tr], cleanups: [reviewed], knowledge: [{ transcript_id: 't1', review: { status: 'unreviewed' } }] };
+  assert.equal(nextStep(fresh).go, 'after:knowledge');
+  const all = { ...fresh, knowledge: [{ transcript_id: 't1', review: { status: 'confirmed' } }] };
   assert.equal(nextStep(all).go, 'after:book');
-  assert.deepEqual(afterSteps(all).map((s) => s.state), ['done', 'done', 'done', 'done', 'todo']);
+  assert.deepEqual(afterSteps(all).map((s) => s.state), ['done', 'done', 'done', 'done', 'done', 'todo']);
 });
 
 test('cleanup parser ignores greetings and comments outside the code block', () => {
@@ -408,4 +410,51 @@ test('question and extraction prompts end by asking for one code block; unreadab
   assert.match(buildQuestionPrompt({ person: { name: 'G' } }), /UN SOLO blocco di codice[^\n]*\n?$/);
   assert.match(buildExtractionPrompt({ person: { name: 'G' }, segments: parseTranscript(TRANSCRIPT).segments }), /UN SOLO blocco di codice[^\n]*$/);
   assert.throws(() => parseJsonAnswer('Ecco le domande, buon lavoro'), /blocco di codice/);
+});
+
+// ---- duplicate questions ----
+import { splitDuplicates, similarity } from '../app/js/dedupe.js';
+test('question prompt: no fixed quota, asks for new questions only, includes asked and planned', () => {
+  const p = buildQuestionPrompt({ person: { name: 'G' }, asked: ['Dove è nato?'], planned: ['Com\'era la scuola?'], openQuestions: ['Chi era il maestro?'] });
+  assert.doesNotMatch(p, /15-25/);
+  assert.match(p, /al massimo 12/); assert.match(p, /GIÀ CHIESTE\n- Dove è nato\?/); assert.match(p, /GIÀ NEL PIANO\n- Com'era la scuola\?/);
+  assert.match(p, /unisci le domande che si sovrappongono/);
+});
+test('duplicate questions: near-literal ones are split off, distinct ones kept, also inside the same batch', () => {
+  assert.ok(similarity("Mi racconta com'era fatta la casa di suo nonno?", "Mi racconta com'era la casa di suo nonno?") >= 0.6);
+  assert.ok(similarity('Come si faceva il vino?', 'Dove andava a scuola?') < 0.3);
+  const { keep, dup } = splitDuplicates([
+    { text: "Com'era la casa di suo nonno?" }, { text: 'Dove andava a scuola da bambino?' }, { text: "Mi racconta com'era fatta la casa di suo nonno?" },
+  ], ["Mi racconta com'era la casa di suo nonno?"]);
+  assert.deepEqual(keep.map((q) => q.text), ['Dove andava a scuola da bambino?']);
+  assert.equal(dup.length, 2);
+});
+
+// ---- round 2 from the reviewed text ----
+import { applyReview, paragraphIndex } from '../app/js/cleanup.js';
+test('applyReview: user corrections go into the sent copy only; stored AI text is untouched', () => {
+  const v = { text: '[R1-s1] Il fiume Seveso [?] passava vicino a Cerreto.\n\n[R1-s2, R1-s3] Poi andammo a Lia.', doubts: [
+    { draft: 'Ata', hypothesis: 'Seveso', status: 'to_fix', correction: 'Adda' }, { draft: 'Remini', hypothesis: 'Rimini', status: 'to_fix', correction: 'Rimini' }, { draft: 'x', hypothesis: 'Cerreto', status: 'open' }],
+  names: [{ name: 'Lia (la figlia)', status: 'to_fix', correction: 'Lea' }] };
+  const r = applyReview(v);
+  assert.match(r.text, /Il fiume Adda passava/); assert.doesNotMatch(r.text, /Seveso/); assert.match(r.text, /andammo a Lea\./);
+  assert.match(r.text, /CORREZIONI \(sentito → giusto\)\n- Remini → Rimini/); assert.equal(r.applied, 2);
+  assert.match(v.text, /Seveso \[\?\]/); // the stored version is unchanged
+  const idx = paragraphIndex(r.text);
+  assert.match(idx.get('R1-s1'), /fiume Adda/); assert.equal(idx.get('R1-s2'), idx.get('R1-s3'));
+});
+test('extraction from the reviewed text: ids R1-s2 map back to the transcript; a quote verbatim in the reviewed text is kept, marked as such', async () => {
+  const { a, s } = await setup();
+  const r = await a.addRecording(s.id, new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/mp4' }), { source: 'recorded' });
+  await a.addTranscript(s.id, { recording_id: r.id, segments: parseTranscript('[00:00:01] NAR: Il fiume ata passava a Cerreto.\n[00:00:05] NAR: Poi si andava a pescare.').segments });
+  const t = (await a.snapshot()).transcripts[0];
+  const v = await a.addCleanup(s.id, '```text\nTESTO CORRETTO\n[R1-s1] Il fiume Seveso [?] passava a Cerreto.\n[R1-s2] Poi si andava a pescare.\nDUBBI\nata | Seveso | nome fiume\nNOMI DA VERIFICARE\nCerreto\n```');
+  await a.reviewCleanup(s.id, v.id, 'doubts', v.doubts[0].id, 'to_fix', '', 'Adda');
+  const out = await a.importExtractionReviewed(s.id, v.id, '```json\n{"items":[{"type":"place","title":"Il fiume","statement":"Il narratore ricorda il fiume.","quote":"Il fiume Adda passava a Cerreto.","segment_ids":["R1-s1"],"confidence":"high"},{"type":"story","title":"Pesca","statement":"Si andava a pescare.","segment_ids":["R9-s1"]}]}\n```');
+  assert.equal(out.imported.length, 1); assert.equal(out.rejected.length, 1);
+  const k = out.imported[0];
+  assert.equal(k.transcript_id, t.id); assert.deepEqual(k.segment_ids, ['s1']);
+  assert.equal(k.quote, 'Il fiume Adda passava a Cerreto.'); assert.equal(k.quote_basis, 'reviewed_text');
+  assert.deepEqual(k.origin.basis, { cleanup_id: v.id, version: 1, corrections_applied: 1 });
+  assert.equal(k.nature, 'ai_interpretation'); assert.equal(k.review.status, 'unreviewed');
 });

@@ -3,8 +3,8 @@ import { Archive, ConsentError } from './archive.js';
 import { IDBStore, MemoryStore } from './store.js';
 import { KNOWLEDGE_TYPES, NATURES, REVIEW_STATES, VISIBILITY, VISIBILITY_LABELS, CONSENT_SCOPES } from './schema.js';
 import { AREAS, buildPlan, suggestFollowUps, SESSION_SEQUENCE } from './interview.js';
-import { CLEANUP_STATES, collectKnownNames } from './cleanup.js';
-import { buildExtractionPrompt, buildCleanupPrompt, buildQuestionPrompt, parseJsonAnswer, fmtTime } from './prompts.js';
+import { CLEANUP_STATES, collectKnownNames, applyReview } from './cleanup.js';
+import { buildExtractionPrompt, buildReviewedExtractionPrompt, buildCleanupPrompt, buildQuestionPrompt, parseJsonAnswer, fmtTime } from './prompts.js';
 import { parseTranscript } from './transcript.js';
 import { byPerson } from './search.js';
 import { canRecord, Recorder } from './recorder.js';
@@ -13,6 +13,7 @@ import { extractWithClaude, questionsWithClaude, transcribeWithOpenAI, DEFAULT_C
 import { buildBook, bookBody, bookHtml, BOOK_CSS } from './book.js';
 import { slug } from './util.js';
 import { nextStep, afterSteps } from './nextstep.js';
+import { splitDuplicates } from './dedupe.js';
 import { LocalAsr, WHISPER_MODELS } from './asr.js';
 
 // ---------- setup ----------
@@ -270,6 +271,7 @@ async function person(id, sub, fromEnc) {
   <div class="card">
     ${qs.map((q) => `<div class="q row" style="justify-content:space-between"><span>${esc(q.text)} <span class="badge">${esc(q.source)}</span></span><button data-act="qStatus" data-id="${esc(q.id)}" data-s="skipped">Togli</button></div>`).join('') || '<p class="muted">Nessuna. Si aggiungono a mano, dagli approfondimenti durante l\'intervista o con Claude.</p>'}
     <form data-form="addQuestion" data-id="${esc(id)}" class="row" style="margin-top:8px"><input name="text" placeholder="Nuova domanda" required style="flex:1"><button>Aggiungi</button></form>
+    ${qDupsHtml(id)}
     <details style="margin-top:10px"><summary>Domande personalizzate con Claude</summary>
       ${field('focus', 'Su cosa concentrarsi nella prossima sessione', '', 'text', 'id="qfocus"')}
       <p class="row"><button data-act="qPrompt" data-id="${esc(id)}">Prepara richiesta e copia</button>${settings.anthropicKey ? `<button data-act="qApi" data-id="${esc(id)}">Genera con Claude (API)</button>` : ''}</p>
@@ -328,13 +330,33 @@ FORM.addQuestion = async (f, d) => { await A.addQuestion(f.dataset.id, { text: d
 ACT.qStatus = async (el) => { await A.markQuestion(el.dataset.id, el.dataset.s); await rerender(); };
 async function qContext(id) {
   const snap = await A.snapshot();
+  const person = snap.persons.find((p) => p.id === id);
+  const plan = buildPlan(person);
+  const planQs = [...plan.sessions.flatMap((x) => x.areas.flatMap((a) => a.questions)), ...plan.closing];
+  const askedIds = new Set(snap.sessions.filter((s) => s.person_id === id).flatMap((s) => Object.entries(s.asked || {}).filter(([, v]) => v === 'asked').map(([k]) => k)));
+  const open = snap.questions.filter((q) => q.person_id === id && q.status === 'open').map((q) => q.text);
   return {
-    person: snap.persons.find((p) => p.id === id),
+    person,
     knownItems: snap.knowledge.filter((k) => k.person_id === id && k.review.status !== 'rejected'),
-    openQuestions: snap.questions.filter((q) => q.person_id === id && q.status === 'open').map((q) => q.text),
+    openQuestions: open,
+    asked: [...planQs.filter((q) => askedIds.has(q.id)).map((q) => q.text), ...snap.questions.filter((q) => q.person_id === id && q.status === 'asked').map((q) => q.text)],
+    planned: [...open, ...planQs.filter((q) => !askedIds.has(q.id)).map((q) => q.text)],
     focus: document.getElementById('qfocus')?.value || '',
   };
 }
+// New questions go through a duplicate check; the discarded ones stay visible with «Aggiungi comunque» (nothing disappears silently).
+let qDups = [];
+async function addQuestionsChecked(personId, qs) {
+  const ctx = await qContext(personId);
+  const { keep, dup } = splitDuplicates(qs.filter((q) => q?.text), [...ctx.openQuestions, ...ctx.asked, ...ctx.planned]);
+  for (const q of keep) await A.addQuestion(personId, { text: q.text, area: q.area || '', source: 'ai' });
+  qDups = dup.map((d) => ({ personId, text: d.q.text, area: d.q.area || '', of: d.of }));
+  toast(`${keep.length} domande aggiunte${dup.length ? `, ${dup.length} doppioni scartati (li vedi sotto)` : ''}`, 6000);
+  await rerender();
+}
+const qDupsHtml = (pid) => { const l = qDups.filter((d) => d.personId === pid); return l.length ? `<div class="card warnbox"><h3>${l.length} doppioni scartati</h3><p class="small muted">Somigliano a domande che hai già. Se non è così, aggiungile.</p>${l.map((d, i) => `<div class="q"><b>${esc(d.text)}</b><br><span class="small muted">Simile a: «${esc(d.of)}»</span><p class="row"><button class="mini" data-act="qKeepDup" data-i="${qDups.indexOf(d)}">Aggiungi comunque</button></p></div>`).join('')}<p><button class="mini" data-act="qClearDups" data-id="${esc(pid)}">Nascondi</button></p></div>` : ''; };
+ACT.qKeepDup = async (el) => { const d = qDups[Number(el.dataset.i)]; if (!d) return; await A.addQuestion(d.personId, { text: d.text, area: d.area, source: 'ai' }); qDups.splice(Number(el.dataset.i), 1); await rerender(); };
+ACT.qClearDups = async (el) => { qDups = qDups.filter((d) => d.personId !== el.dataset.id); await rerender(); };
 ACT.qPrompt = async (el) => {
   const text = buildQuestionPrompt(await qContext(el.dataset.id));
   const pre = document.getElementById('qprompt'); pre.hidden = false; pre.textContent = text;
@@ -343,17 +365,14 @@ ACT.qPrompt = async (el) => {
 ACT.copyFixPhrase = async () => { await copy(FIX_PHRASE); toast('Copiata: incollala nella chat dell\'assistente e invia'); };
 ACT.qImport = async (el) => {
   const j = parseJsonAnswer(document.getElementById('qanswer').value);
-  const qs = j.questions || [];
-  for (const q of qs) if (q?.text) await A.addQuestion(el.dataset.id, { text: q.text, area: q.area || '', source: 'ai' });
-  toast(`${qs.length} domande aggiunte`); await rerender();
+  await addQuestionsChecked(el.dataset.id, j.questions || []);
 };
 ACT.qApi = async (el) => {
   const ctx = await qContext(el.dataset.id);
   if (!(await A.consentFor(el.dataset.id)).ai_processing) throw new ConsentError('Manca il consenso all\'uso di strumenti AI');
   toast('Richiesta a Claude in corso…', 20000);
   const qs = await questionsWithClaude({ apiKey: settings.anthropicKey, model: settings.claudeModel, ...ctx });
-  for (const q of qs) if (q?.text) await A.addQuestion(el.dataset.id, { text: q.text, area: q.area || '', source: 'ai' });
-  toast(`${qs.length} domande aggiunte`); await rerender();
+  await addQuestionsChecked(el.dataset.id, qs);
 };
 ACT.newSession = async (el) => {
   const n = (await A.snapshot()).sessions.filter((s) => s.person_id === el.dataset.id).length + 1;
@@ -567,6 +586,21 @@ async function session(id, sub, stepParam) {
     : `<button class="primary big" data-act="qRecStart" data-id="${esc(id)}" data-q="${esc(cur.q.id)}" data-kind="${cur.kind}" ${dis}>● Rispondi</button><button class="big" data-act="ask" data-id="${esc(id)}" data-q="${esc(cur.q.id)}" data-kind="${cur.kind}" data-s="skipped">Salta</button>`}</div>`;
   };
 
+  // Round 2: the assistant reads the reviewed text (user's corrections applied to the sent copy only).
+  const reviewedExtract = () => {
+    const v = s.cleanups.at(-1);
+    const openN = [...v.doubts, ...v.names].filter((i) => i.status === 'open').length;
+    const form = `<p class="stepno">① Prepara il testo</p>
+      <p class="row"><button class="primary big" data-act="exrPrompt" data-id="${esc(id)}" data-c="${esc(v.id)}">Prepara e copia il testo</button></p><div id="exrbox" hidden></div>
+      <p class="stepno">② Apri un assistente e incolla</p>
+      <p class="row aibtns">${AI_APPS.map(([n, u, c, m]) => `<a class="btn big aibtn" href="${u}" target="_blank" rel="noopener"><span class="aimark" style="background:${c}">${m}</span>Apri ${n}</a>`).join('')}</p>
+      <p class="stepno">③ Torna qui con la risposta</p>
+      ${area('exrans', 'Incolla qui la risposta (copiata dal riquadro di codice)', '', 'id="exrans"')}${fixHint}
+      <p><button class="primary" data-act="exrImport" data-id="${esc(id)}" data-c="${esc(v.id)}" ${consent.ai_processing ? '' : 'disabled'}>Importa gli elementi</button></p>`;
+    return `<div class="card explain"><h3>Come funziona</h3><p class="small">Stesso procedimento di prima. Questa volta l'assistente legge il testo già corretto e rivisto da te e ne ricava storie, luoghi, persone e procedimenti. Ogni elemento resta collegato al punto della registrazione.</p></div>
+      ${openN ? `<div class="card warnbox"><p><b>${openN} dubbi o nomi ancora da rivedere.</b> Meglio sistemarli prima: l'assistente userebbe il testo con gli errori.</p><p class="row"><a class="btn" href="${base}/after/review">Vai a rivedere</a><button data-act="exrShow">Estrai comunque</button></p></div><div id="exrform" hidden>${form}</div>` : form}
+      <details style="margin-top:12px"><summary class="small">Estrai dalla trascrizione grezza (senza revisione)</summary>${secEx}</details>`;
+  };
   const afterHtml = () => {
     const steps = afterSteps(ctx);
     const want = stepParam || (next.go.startsWith('after:') ? next.go.split(':')[1] : '');
@@ -578,11 +612,12 @@ async function session(id, sub, stepParam) {
         ${trs.map((t) => transcriptBlock(t, recs)).join('')}<details><summary>Aggiungi una trascrizione a mano</summary>${addTrForm}</details>`,
       clean: `${copyBlock || '<p class="muted">Serve prima una trascrizione.</p>'}${cleanupPaste(s, consent, here)}`,
       review: cleanupReview(s, { recs, trs }) || '<p class="muted">Serve prima il testo corretto dall\'AI.</p>',
-      extract: secEx,
+      extract: s.cleanups?.length ? reviewedExtract() : `<p class="small muted">Meglio prima correggere con l'assistente (passo 2): l'estrazione parte dal testo rivisto.</p>${secEx}`,
+      knowledge: `<p>${ctx.knowledge.length} elementi estratti, ${ctx.knowledge.filter((k) => k.review?.status === 'unreviewed').length} da rivedere.</p><a class="btn primary big" href="#knowledge/${esc(p.id)}">Rivedi gli elementi →</a>`,
       book: `<p class="row"><a class="btn" href="#book/${esc(p.id)}">Libro di famiglia</a><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza</a><a class="btn primary" href="#archive">Backup</a></p>`,
     };
     return `${back(base, 'Sessione')}<h1>Dopo l'intervista · ${esc(p.name)}</h1>${nextBox}
-      ${steps.map((st, i) => `<details class="step ${st.state}" ${st.key === want ? 'open' : ''}><summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted">${esc(st.note)}</span></span><span class="badge">${badge[st.state]}</span></summary><div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
+      ${steps.map((st, i) => `<details class="step ${st.state}" ${st.key === want ? 'open' : ''}><summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted">${esc(st.note)}</span></span><span class="who who-${st.who}">${{ app: 'App', ai: 'Assistente', you: 'Tu' }[st.who]}</span><span class="badge">${badge[st.state]}</span></summary><div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
   };
   if (!['all', 'live', 'after'].includes(sub)) { app.innerHTML = hubHtml(); return; }
   if (sub === 'live') { app.innerHTML = liveHtml(); restoreRecUI(); return; }
@@ -1008,6 +1043,26 @@ ACT.clImport = async (el) => {
 ACT.exImport = async (el) => {
   const res = await A.importExtraction(el.dataset.id, document.getElementById(`exans-${el.dataset.id}`).value);
   toast(`${res.imported.length} elementi importati, ${res.rejected.length} scartati${res.rejected.length ? ` (es. ${res.rejected[0].reason})` : ''}. Ora rivedili.`, 8000);
+};
+ACT.exrShow = (el) => { document.getElementById('exrform').hidden = false; el.disabled = true; };
+ACT.exrPrompt = async (el) => {
+  const s = await A.mustGet('sessions', el.dataset.id); const p = await A.mustGet('persons', s.person_id);
+  await A.requireConsent(p.id, 'ai_processing');
+  const v = s.cleanups.find((c) => c.id === el.dataset.c);
+  const text = buildReviewedExtractionPrompt({ person: p, session: s, reviewedText: applyReview(v).text });
+  const box = document.getElementById('exrbox'); box.hidden = false;
+  box.innerHTML = '<p class="small">Testo pronto. Tocca «Copia»; se non basta, apri «Vedi il testo», tieni premuto nel riquadro → Seleziona tutto → Copia.</p><p><button class="primary big" data-act="exrCopy">Copia il testo</button></p><details><summary class="small">Vedi il testo che verrà incollato</summary><textarea id="exrtext" readonly style="min-height:160px"></textarea></details>';
+  document.getElementById('exrtext').value = text;
+};
+ACT.exrCopy = () => {
+  const ta = document.getElementById('exrtext'); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* fall through */ }
+  if (ok) toast('Copiato. Ora aprilo nell\'assistente e incolla.'); else copy(ta.value);
+};
+ACT.exrImport = async (el) => {
+  const res = await A.importExtractionReviewed(el.dataset.id, el.dataset.c, document.getElementById('exrans').value);
+  toast(`${res.imported.length} elementi importati, ${res.rejected.length} scartati${res.rejected.length ? ` (es. ${res.rejected[0].reason})` : ''}. Ora rivedili.`, 8000);
+  location.hash = `session/${el.dataset.id}/after/knowledge`;
 };
 ACT.exApi = async (el) => {
   const { t, person: p, session: s } = await exCtx(el.dataset.id);

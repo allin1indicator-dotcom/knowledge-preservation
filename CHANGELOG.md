@@ -1,6 +1,7 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
 
+- 2026-12-17: domande senza doppioni: il prompt non chiede più 15-25 domande ma «solo nuove, al massimo 12», una per tema, con auto-controllo, e riceve anche GIÀ CHIESTE e GIÀ NEL PIANO; all'import un filtro locale (`dedupe.js`, parole in comune ≥ 60%) scarta i quasi-uguali e li mostra con «Aggiungi comunque». Estrazione della conoscenza dal **testo rivisto** (`importExtractionReviewed`: correzioni dell'utente applicate alla sola copia inviata, codici R1-s2 tradotti in trascrizione e segmento, citazione verbatim nel testo rivisto marcata `quote_basis: reviewed_text`, `origin.basis` con versione e correzioni); «Dopo l'intervista» ora ha 6 passi con chi agisce (App / Assistente / Tu) e «Rivedi gli elementi estratti».
 - 2026-12-17: se l'assistente risponde in chat e non in un riquadro di codice: i prompt di domande ed estrazione ripetono in fondo «UN SOLO blocco di codice»; sotto le caselle di incolla il pulsante «Copia la frase da inviare all'assistente» (chiede di rimandare la risposta in un blocco di codice); l'errore di lettura lo spiega.
 - 2026-12-17: risposte JSON incollate da una chat senza riquadro di codice (barre `\\` a fine riga, `&#x20;`, escape markdown) ora si leggono (test che riproduceva l'errore); i prompt di domande ed estrazione chiedono un solo blocco di codice da copiare; kit e PDF rigenerati.
 - 2026-12-17: passo «Correggi con l'AI» più semplice: riquadro «Come funziona» (una frase + i 3 passi, gli stessi ①②③ richiamati sotto), tolte le spiegazioni superflue.

@@ -6,20 +6,25 @@ export function afterSteps({ consent, recs = [], trs = [], knowledge = [], clean
   const pending = recs.filter((r) => !r.audio_missing && !trs.some((t) => t.recording_id === r.id));
   const open = openItems(cleanups.at(-1));
   const unextracted = trs.filter((t) => !knowledge.some((k) => k.transcript_id === t.id));
+  const toReview = knowledge.filter((k) => k.review?.status === 'unreviewed').length;
+  // who: app = the app does it, ai = you go to the assistant and back, you = you check
   return [
-    { key: 'transcribe', title: 'Trascrivi',
+    { key: 'transcribe', who: 'app', title: 'Trascrivi',
       state: recs.length && !pending.length ? 'done' : pending.length && !consent.transcribe ? 'blocked' : 'todo',
       note: !recs.length ? 'Registra o importa prima un file audio' : pending.length ? (consent.transcribe ? `${pending.length} registrazioni senza trascrizione` : 'Manca il consenso a trascrivere') : 'Tutte le registrazioni hanno una trascrizione' },
-    { key: 'clean', title: 'Correggi con l\'AI',
+    { key: 'clean', who: 'ai', title: 'Correggi con l\'assistente',
       state: cleanups.length ? 'done' : !trs.length || !consent.ai_processing ? 'blocked' : 'todo',
       note: cleanups.length ? `${cleanups.length} versioni incollate` : !trs.length ? 'Serve prima una trascrizione' : !consent.ai_processing ? 'Manca il consenso a usare strumenti AI' : 'Copia il testo, fallo correggere, incolla la risposta' },
-    { key: 'review', title: 'Rivedi dubbi e nomi',
+    { key: 'review', who: 'you', title: 'Rivedi dubbi e nomi',
       state: !cleanups.length ? 'blocked' : open ? 'todo' : 'done',
       note: !cleanups.length ? 'Serve prima il testo corretto' : open ? `${open} da rivedere` : 'Niente da rivedere' },
-    { key: 'extract', title: 'Estrai la conoscenza',
+    { key: 'extract', who: 'ai', title: 'Estrai la conoscenza',
       state: trs.length && !unextracted.length ? 'done' : !trs.length ? 'blocked' : 'todo',
-      note: !trs.length ? 'Serve prima una trascrizione' : unextracted.length ? `${unextracted.length} trascrizioni senza elementi estratti` : 'Elementi estratti' },
-    { key: 'book', title: 'Libro e backup', state: 'todo', note: 'Rileggi il libro e salva un backup' },
+      note: !trs.length ? 'Serve prima una trascrizione' : unextracted.length ? (cleanups.length ? 'Parte dal testo rivisto' : `${unextracted.length} trascrizioni senza elementi estratti`) : 'Elementi estratti' },
+    { key: 'knowledge', who: 'you', title: 'Rivedi gli elementi estratti',
+      state: !knowledge.length ? 'blocked' : toReview ? 'todo' : 'done',
+      note: !knowledge.length ? 'Serve prima l\'estrazione' : toReview ? `${toReview} da rivedere` : 'Tutti rivisti' },
+    { key: 'book', who: 'app', title: 'Libro e backup', state: 'todo', note: 'Rileggi il libro e salva un backup' },
   ];
 }
 

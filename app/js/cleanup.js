@@ -76,3 +76,33 @@ export function collectKnownNames(sessions) {
   }
   return [...out.values()];
 }
+
+const esc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// The text sent to the second AI round: the saved AI version with the user's review applied to THIS copy only (the stored ai_interpretation never changes).
+// to_fix doubt: «ipotesi [?]» → the user's word; confirmed doubt: drop the [?]; corrected name: replaced in the text. Anything not found goes to a tail list.
+export function applyReview(v) {
+  let text = v.text; let applied = 0; const tail = [];
+  for (const d of v.doubts) {
+    const re = new RegExp(`${esc(d.hypothesis)}\\s*\\[\\?\\]`, 'g');
+    if (d.status === 'to_fix' && d.correction) { if (re.test(text)) { text = text.replace(re, d.correction); applied++; } else tail.push(`${d.draft} → ${d.correction}`); }
+    else if (d.status === 'confirmed') text = text.replace(re, d.hypothesis);
+  }
+  for (const n of v.names) {
+    if (n.status !== 'to_fix' || !n.correction) continue;
+    const base = n.name.replace(/\s*\(.*$/, '');
+    const re = new RegExp(esc(base), 'g');
+    if (re.test(text)) { text = text.replace(re, n.correction); applied++; } else tail.push(`${base} → ${n.correction}`);
+  }
+  if (tail.length) text += `\n\nCORREZIONI (sentito → giusto)\n${tail.map((x) => `- ${x}`).join('\n')}`;
+  return { text, applied, tail };
+}
+
+// Paragraph text by segment code: «[R1-s1, R1-s2] testo» → R1-s1 and R1-s2 both map to «testo».
+export function paragraphIndex(text) {
+  const map = new Map();
+  for (const para of String(text).split(/\n\s*\n|\n/)) {
+    const m = para.match(/^\s*\[([^\]]+)\]\s*(.*)$/s);
+    if (m) for (const code of m[1].split(',').map((c) => c.trim()).filter(Boolean)) map.set(code, m[2].trim());
+  }
+  return map;
+}

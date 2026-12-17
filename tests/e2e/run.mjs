@@ -363,7 +363,7 @@ try {
   assert.ok(await page.locator('details.card .q.done').count() >= 2);
   await page.evaluate(() => { location.hash = location.hash.replace('/live', '/after'); });
   await page.waitForSelector('details.step');
-  assert.equal(await page.locator('details.step').count(), 5);
+  assert.equal(await page.locator('details.step').count(), 6);
   await shot('phone-after.png'); await noOverflow();
   await page.evaluate(() => { location.hash = location.hash.replace('/after', ''); });
   await page.waitForSelector('.nextbox >> text=Intervista iniziata');
@@ -444,6 +444,26 @@ try {
   await page.waitForSelector('h1:has-text("Persone")');
   assert.equal(await page.locator('a.card:has-text("Maria Bianchi")').count(), 0);
 
+
+  step('round 2 from the reviewed text: prompt built from the corrected text, import links back to the transcript, steps show who acts');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}#home`);
+  await page.click('a.card:has-text("Giuseppe Rossi")');
+  await page.click('a.card[href^="#session/"]');
+  await page.waitForSelector('h1:has-text("Sessione 1")');
+  await page.evaluate(() => { location.hash = location.hash + '/after/extract'; });
+  await page.waitForSelector('#exrans');
+  assert.equal(await page.locator('.who').count(), 6);
+  assert.ok((await page.locator('.who-ai').count()) === 2 && (await page.locator('.who-you').count()) === 2);
+  if (await page.locator('[data-act=exrShow]').count()) await page.click('[data-act=exrShow]'); // open doubts: «Estrai comunque»
+  await page.click('[data-act=exrPrompt]');
+  await page.click('#exrbox summary');
+  const exr = await page.inputValue('#exrtext');
+  assert.match(exr, /testo rivisto/i); assert.match(exr, /TESTO RIVISTO/); assert.match(exr, /Cerreto/); assert.match(exr, /UN SOLO blocco di codice/);
+  await page.fill('#exrans', '```json\n{"items":[{"type":"story","title":"Casa di pietra","statement":"Il narratore racconta della casa di pietra.","quote":"","segment_ids":["R2-s1"],"confidence":"medium"}],"follow_up_questions":[]}\n```');
+  await page.click('[data-act=exrImport]');
+  await page.waitForFunction(() => /importati/.test(document.querySelector('#toast').textContent));
+  assert.match(await page.locator('#toast').textContent(), /1 elementi importati, 0 scartati/);
 
   step('load failure: a broken code file shows a way out, not an endless «Caricamento…»');
   const ctxBad = await browser.newContext({ serviceWorkers: 'block' });

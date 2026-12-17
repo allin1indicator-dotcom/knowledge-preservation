@@ -24,6 +24,21 @@ export function segmentsToText(segments) {
   return segments.map((s) => `[${s.id}${s.start != null ? ' ' + fmtTime(s.start) : ''}] ${s.speaker || 'NAR'}: ${s.text}`).join('\n');
 }
 
+// Round 2 starts from the reviewed text (see applyReview): same output format, segment codes like R1-s2, [?] means still uncertain.
+export const REVIEWED_EXTRACTION_RULES = EXTRACTION_RULES
+  .replace('Dal testo della trascrizione estrai', 'Dal testo rivisto di una trascrizione (già corretto e controllato dall\'utente) estrai')
+  .replace('COPIATA ALLA LETTERA dalla trascrizione', 'COPIATA ALLA LETTERA dal testo rivisto')
+  .replace('(es. "s12")', '(es. "R1-s12": sono i codici tra parentesi quadre all\'inizio di ogni paragrafo)')
+  .replace('"segment_ids":["s1"]', '"segment_ids":["R1-s1"]')
+  .replace('- Tipi ammessi:', '- Dove vedi [?] il testo è ancora incerto: usa confidence "low" o un elemento "open_question".\n- Tipi ammessi:');
+export function buildReviewedExtractionPrompt({ person, session, reviewedText }) {
+  const ctx = [
+    `Narratore: ${person?.name || 'sconosciuto'}${person?.birth_year ? `, nato nel ${person.birth_year}` : ''}${person?.birthplace ? ` a ${person.birthplace}` : ''}.`,
+    session?.date ? `Sessione del ${session.date}${session?.title ? `: ${session.title}` : ''}.` : '',
+  ].filter(Boolean).join('\n');
+  return `${REVIEWED_EXTRACTION_RULES}\n\nCONTESTO\n${ctx}\n\nTESTO RIVISTO (codici segmento tra parentesi quadre)\n${reviewedText}${JSON_REMINDER}`;
+}
+
 // Repeated at the end of the prompt: assistants follow the last instruction best, and a code block is what survives copy and paste.
 const JSON_REMINDER = '\n\nRicorda: rispondi con UN SOLO blocco di codice (tipo json) da copiare, senza testo prima o dopo.';
 export function buildExtractionPrompt({ person, session, segments }) {
@@ -80,11 +95,13 @@ Regole:
 - Concrete prima che astratte; partire da luoghi, persone, oggetti, giornate tipiche.
 - Personalizzate sul profilo e su ciò che è già emerso; evitare gli argomenti indicati come da evitare.
 - Per ogni sapere pratico: domande per ricostruire il procedimento passo per passo, errori tipici, segnali di riuscita, da chi è stato imparato.
-- Includere 3 domande per riprendere argomenti rimasti aperti.
+- Se ci sono argomenti rimasti aperti, includi fino a 3 domande per riprenderli.
+- Solo domande davvero nuove, al massimo 12, anche meno: non serve riempire una quota. Una domanda per tema; se a due domande si risponde con lo stesso racconto, tienine una. Non ripetere nulla di GIÀ CHIESTE, GIÀ NEL PIANO o GIÀ RACCOLTO.
+- Prima di rispondere controlla l'elenco e unisci le domande che si sovrappongono.
 - Tono rispettoso, adatto a una persona anziana; dare del lei salvo indicazione contraria.
 Rispondi SOLO con JSON valido, dentro UN SOLO blocco di codice (tre apici inversi, tipo json) da copiare, senza testo prima o dopo: {"questions":[{"area":"…","text":"…","why":"perché è utile"}]}`;
 
-export function buildQuestionPrompt({ person, knownItems = [], openQuestions = [], focus = '' }) {
+export function buildQuestionPrompt({ person, knownItems = [], openQuestions = [], asked = [], planned = [], focus = '' }) {
   const p = person || {};
   const profile = [
     ['Nome', p.name], ['Anno di nascita', p.birth_year], ['Luogo di nascita', p.birthplace], ['Paese', p.country],
@@ -93,9 +110,11 @@ export function buildQuestionPrompt({ person, knownItems = [], openQuestions = [
     ['Servizio militare', p.military ? 'sì' : ''], ['Interessi', p.interests], ['Argomenti da evitare', p.avoid_topics],
     ['Contesto', p.bio_context],
   ].filter(([, v]) => v && String(v).trim()).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('\n');
-  const known = knownItems.slice(0, 60).map((k) => `- [${k.type}] ${k.title}`).join('\n');
+  const known = knownItems.slice(0, 60).map((k) => `- [${k.type}] ${[k.title, ...(k.people || []), ...(k.places || [])].filter(Boolean).join(' · ')}`).join('\n');
   const open = openQuestions.slice(0, 20).map((x) => `- ${x}`).join('\n');
-  return `${QUESTION_RULES}\n\nPROFILO\n${profile || '(vuoto)'}\n\nGIÀ RACCOLTO\n${known || '(nulla)'}\n\nDA RIPRENDERE\n${open || '(nulla)'}\n\nFOCUS DELLA PROSSIMA SESSIONE\n${focus || 'libero'}\nGenera 15-25 domande.${JSON_REMINDER}`;
+  const done = asked.slice(-40).map((x) => `- ${x}`).join('\n');
+  const plan = planned.slice(0, 40).map((x) => `- ${x}`).join('\n');
+  return `${QUESTION_RULES}\n\nPROFILO\n${profile || '(vuoto)'}\n\nGIÀ RACCOLTO\n${known || '(nulla)'}\n\nGIÀ CHIESTE\n${done || '(nulla)'}\n\nGIÀ NEL PIANO\n${plan || '(nulla)'}\n\nDA RIPRENDERE\n${open || '(nulla)'}\n\nFOCUS DELLA PROSSIMA SESSIONE\n${focus || 'libero'}\nGenera solo domande nuove, al massimo 12.${JSON_REMINDER}`;
 }
 
 // Parse an LLM answer: tolerate code fences and leading/trailing prose.

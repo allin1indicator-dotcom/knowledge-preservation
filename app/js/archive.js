@@ -6,7 +6,7 @@ import { parseJsonAnswer } from './prompts.js';
 import { segmentsToVtt } from './transcript.js';
 import { createZip, readZip } from './zip.js';
 import { search } from './search.js';
-import { parseCleanupAnswer, newCleanupVersion, CLEANUP_STATES } from './cleanup.js';
+import { parseCleanupAnswer, newCleanupVersion, CLEANUP_STATES, applyReview, paragraphIndex } from './cleanup.js';
 
 export class ConsentError extends Error {}
 export class IntegrityError extends Error {}
@@ -165,6 +165,38 @@ export class Archive {
   }
 
   // ---------- knowledge ----------
+  // Round 2 from the reviewed text: ids look like R1-s2 (recording part 1, segment s2); they are translated back to the real transcript and segment.
+  async importExtractionReviewed(session_id, cleanup_id, answer, { model = 'assistente (copia/incolla)' } = {}) {
+    const s = await this.mustGet('sessions', session_id);
+    await this.requireConsent(s.person_id, 'ai_processing');
+    const list = s.cleanups || []; const idx = list.findIndex((c) => c.id === cleanup_id);
+    if (idx < 0) throw new ValidationError('versione del testo corretto non trovata');
+    const rev = applyReview(list[idx]); const paras = paragraphIndex(rev.text);
+    const recs = (await this.s.all('recordings')).filter((r) => r.session_id === session_id);
+    const trs = (await this.s.all('transcripts')).filter((t) => t.session_id === session_id);
+    const byPart = new Map(trs.map((t) => [recs.find((r) => r.id === t.recording_id)?.part, t]));
+    const data = typeof answer === 'string' ? parseJsonAnswer(answer) : answer;
+    const items = Array.isArray(data) ? data : data?.items;
+    if (!Array.isArray(items)) throw new ValidationError('la risposta non contiene "items"');
+    const imported = []; const rejected = [];
+    for (const raw of items) {
+      try {
+        const codes = (Array.isArray(raw.segment_ids) ? raw.segment_ids : []).map((c) => String(c).match(/^R(\d+)-(.+)$/)).filter(Boolean);
+        if (!codes.length) throw new ValidationError('nessun segmento valido: provenienza mancante');
+        const t = byPart.get(Number(codes[0][1]));
+        if (!t) throw new ValidationError('segmento di una registrazione senza trascrizione');
+        const mine = codes.filter((m) => Number(m[1]) === Number(codes[0][1]));
+        const x = normalizeKnowledgeInput({ ...raw, segment_ids: mine.map((m) => m[2]) }, { segmentIds: new Set(t.segments.map((g) => g.id)) });
+        if (!x.segment_ids.length) throw new ValidationError('nessun segmento valido: provenienza mancante');
+        const corpus = mine.map((m) => paras.get(m[0]) || '').join(' ');
+        imported.push(await this.saveKnowledge(t, x, { nature: 'ai_interpretation', reviewedCorpus: corpus, origin: { by: 'ai', model, at: nowIso(), basis: { cleanup_id, version: idx + 1, corrections_applied: rev.applied } } }));
+      } catch (e) { rejected.push({ item: raw, reason: e.message }); }
+    }
+    const qs = Array.isArray(data?.follow_up_questions) ? data.follow_up_questions : [];
+    for (const text of qs) if (String(text).trim()) await this.addQuestion(s.person_id, { text: String(text).trim(), source: 'ai', area: 'followup' });
+    await this.log('knowledge.extraction_imported', 'sessions', session_id, { model, from: 'reviewed_text', cleanup: cleanup_id, imported: imported.length, rejected: rejected.length });
+    return { imported, rejected, questions: qs.length };
+  }
   async importExtraction(transcript_id, answer, { model = 'claude (copia/incolla)' } = {}) {
     const t = await this.mustGet('transcripts', transcript_id);
     await this.requireConsent(t.person_id, 'ai_processing');
@@ -197,16 +229,19 @@ export class Archive {
     return this.saveKnowledge(ctx, x, { nature, origin: { by: 'human', actor: this.actor, at: nowIso() }, reviewed: true });
   }
 
-  async saveKnowledge(t, x, { nature, origin, reviewed = false }) {
+  async saveKnowledge(t, x, { nature, origin, reviewed = false, reviewedCorpus = null }) {
     const segs = (t.segments || []).filter((s) => x.segment_ids.includes(s.id));
     const corpus = fold(segs.map((s) => s.text).join(' '));
-    const quoteOk = x.quote ? corpus.includes(fold(x.quote).replace(/[«»"“”]/g, '').trim()) : false;
+    const qn = x.quote ? fold(x.quote).replace(/[«»"“”]/g, '').trim() : '';
+    const rawOk = !!qn && corpus.includes(qn);
+    const revOk = !rawOk && !!qn && !!reviewedCorpus && fold(reviewedCorpus).includes(qn); // verbatim in the reviewed text, not in the raw draft
+    const quoteOk = rawOk || revOk;
     const starts = segs.map((s) => s.start).filter((v) => v != null);
     const ends = segs.map((s) => s.end ?? s.start).filter((v) => v != null);
     const k = {
       id: uid('k_'), person_id: t.person_id, session_id: t.session_id, transcript_id: t.id, recording_id: t.recording_id || null,
       ...x,
-      quote: quoteOk ? x.quote : '', unverified_quote: x.quote && !quoteOk ? x.quote : '',
+      quote: quoteOk ? x.quote : '', unverified_quote: x.quote && !quoteOk ? x.quote : '', ...(revOk ? { quote_basis: 'reviewed_text' } : {}),
       time_start: starts.length ? Math.min(...starts) : null, time_end: ends.length ? Math.max(...ends) : null,
       nature, origin, visibility: 'private', related: [], versions: [],
       review: reviewed ? { status: 'confirmed', by: this.actor, at: nowIso(), note: 'inserito a mano' } : { status: 'unreviewed', by: null, at: null, note: '' },

@@ -122,3 +122,5 @@ details.more>div{position:absolute;right:0;top:100%;z-index:6;background:var(--b
 .rvline{font-size:18px;margin:2px 0}.ctx{margin:4px 0;color:var(--muted)}.ctx mark{background:color-mix(in srgb,var(--accent) 30%,transparent);color:inherit;padding:0 2px;border-radius:3px}
 .rvfix:not([hidden]){display:flex;gap:8px;margin:8px 0}.rvfix input{flex:1;min-height:44px;font-size:17px}
 .steps3{margin:6px 0 0;font-size:17px;line-height:1.7}
+.who{flex:none;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.who-ai{border-color:#d97757;color:#d97757}.who-you{border-color:var(--ok);color:var(--ok)}
