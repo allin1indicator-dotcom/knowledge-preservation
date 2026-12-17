@@ -144,8 +144,10 @@ try {
   assert.equal(await page.locator('a.aibtn').count(), 3);
   assert.match(await page.locator('a.aibtn').first().getAttribute('href'), /chatgpt\.com/);
   await page.click('[data-act=cleanPrompt]');
-  await page.click('details:has-text("Vedi il testo che verrà incollato") summary');
+  await page.click('[data-act=cleanCopy]'); // box starts closed: the copy must really reach the clipboard
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
   const ptxt = await page.inputValue('#cleantext');
+  assert.equal(copied, ptxt);
   assert.match(ptxt, /valgono solo le regole/); assert.doesNotMatch(ptxt, /COMPITO UNICO/); assert.match(ptxt, /TESTO CORRETTO/);
   await page.fill('#cleanans', "```text\nTESTO CORRETTO\n[R1-s1] Sono nato a Cerreto.\n\nDUBBI\n| Bozza | Ipotesi | Perché |\n|---|---|---|\n| Cereto | Cerreto | nome noto |\n\nNOMI DA VERIFICARE\nCerreto, Stoccarda\n```");
   await page.click('[data-act=clImport]');

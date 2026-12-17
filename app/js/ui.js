@@ -1060,11 +1060,19 @@ ACT.cleanPrompt = async (el) => {
   box.innerHTML = '<p class="small">Testo pronto. Tocca «Copia»; se non basta, apri «Vedi il testo», tieni premuto nel riquadro → Seleziona tutto → Copia.</p><p><button class="primary big" data-act="cleanCopy">Copia il testo</button></p><details><summary class="small">Vedi il testo che verrà incollato</summary><textarea id="cleantext" readonly style="min-height:160px"></textarea></details>';
   document.getElementById('cleantext').value = buildCleanupPrompt({ person: p, session: s, transcripts: trs, corrections: collectKnownNames(snap.sessions.filter((x) => x.person_id === p.id)) });
 };
-ACT.cleanCopy = () => {
-  const ta = document.getElementById('cleantext'); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
-  let ok = false; try { ok = document.execCommand('copy'); } catch { /* fall through */ }
-  if (ok) toast('Copiato. Ora aprilo nell\'assistente e incolla.'); else copy(ta.value);
-};
+// Runs synchronously inside the tap (iOS). The textarea sits in a closed <details>: open it first, otherwise
+// select() selects nothing and execCommand still reports success (false "Copiato", empty paste).
+function copyFromBox(id) {
+  const ta = document.getElementById(id); const d = ta.closest('details'); if (d) d.open = true;
+  const done = () => toast('Copiato. Ora aprilo nell\'assistente e incolla.');
+  const legacy = () => {
+    ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+    let ok = false; try { ok = document.execCommand('copy'); } catch { /* fall through */ }
+    if (ok && document.activeElement === ta) done(); else toast('Copia non riuscita: tieni premuto nel riquadro → Seleziona tutto → Copia.', 6000);
+  };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(ta.value).then(done, legacy); else legacy();
+}
+ACT.cleanCopy = () => copyFromBox('cleantext');
 ACT.clImport = async (el) => {
   const v = await A.addCleanup(el.dataset.id, document.getElementById('cleanans').value);
   toast(`Testo corretto importato: ${v.doubts.length} dubbi, ${v.names.length} nomi da verificare.`, 6000);
@@ -1084,11 +1092,7 @@ ACT.exrPrompt = async (el) => {
   box.innerHTML = '<p class="small">Testo pronto. Tocca «Copia»; se non basta, apri «Vedi il testo», tieni premuto nel riquadro → Seleziona tutto → Copia.</p><p><button class="primary big" data-act="exrCopy">Copia il testo</button></p><details><summary class="small">Vedi il testo che verrà incollato</summary><textarea id="exrtext" readonly style="min-height:160px"></textarea></details>';
   document.getElementById('exrtext').value = text;
 };
-ACT.exrCopy = () => {
-  const ta = document.getElementById('exrtext'); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
-  let ok = false; try { ok = document.execCommand('copy'); } catch { /* fall through */ }
-  if (ok) toast('Copiato. Ora aprilo nell\'assistente e incolla.'); else copy(ta.value);
-};
+ACT.exrCopy = () => copyFromBox('exrtext');
 ACT.exrImport = async (el) => {
   const res = await A.importExtractionReviewed(el.dataset.id, el.dataset.c, document.getElementById('exrans').value);
   toast(`${res.imported.length} elementi importati, ${res.rejected.length} scartati${res.rejected.length ? ` (es. ${res.rejected[0].reason})` : ''}. Ora rivedili.`, 8000);
