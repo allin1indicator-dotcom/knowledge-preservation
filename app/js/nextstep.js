@@ -30,9 +30,26 @@ export function afterSteps({ consent, recs = [], trs = [], knowledge = [], clean
   ];
 }
 
-// The single next action: { key, text, cta, go } where go is consent | live | after:<step> | book.
+// Profile as a guided step before consent. Core fields are the ones that most improve names and questions.
+// A person may skip it (person.profile_skipped): the step is then done, never a blocker. Pure: reads the person only.
+export const PROFILE_CORE = ['birth_year', 'birthplace', 'known_names'];
+const has = (v) => (Array.isArray(v) ? v.length > 0 : Boolean(v));
+export function profileStatus(person = {}) {
+  const missing = PROFILE_CORE.filter((k) => !has(person[k]));
+  const skipped = Boolean(person.profile_skipped);
+  return { missing, filled: PROFILE_CORE.length - missing.length, total: PROFILE_CORE.length, skipped, done: skipped || !missing.length };
+}
+
+// The single next action: { key, text, cta, go } where go is profile | consent | live | after:<step> | book.
+// `person` is optional: without it the profile step is not considered (older callers keep working).
 export function nextStep(ctx) {
-  const { consent, session, recs = [] } = ctx;
+  const { consent, session, recs = [], person } = ctx;
+  if (person) {
+    const pr = profileStatus(person);
+    if (!pr.done) {
+      return { key: 'profile', text: pr.filled ? `Profilo da completare (${pr.filled} campi su ${pr.total})` : 'Profilo da compilare prima del consenso', cta: 'Compila il profilo', go: 'profile', skippable: true };
+    }
+  }
   if (!consent.record_audio) return { key: 'consent', text: 'Manca il consenso a registrare', cta: 'Registra il consenso', go: 'consent' };
   if (session.status !== 'done') {
     return recs.length

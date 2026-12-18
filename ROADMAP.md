@@ -24,7 +24,7 @@
 |---|---|---|---|---|
 | app-01 | Mostrare in interfaccia e libro che una citazione viene dal testo rivisto (`quote_basis: reviewed_text`) | | aperto | — |
 | app-02 | Il contatore «N da rivedere» e il banner «Cosa fare ora» si aggiornano solo uscendo e rientrando | | aperto | — |
-| app-03 | Profilo come passo guidato prima del consenso (inizio persona) | | aperto | — |
+| app-03 | Profilo come passo guidato prima del consenso (inizio persona): logica e test fatti in nextstep.js, piano in decisione 0009; resta l'interfaccia | Code | in corso | ab/B-t3 |
 
 ## Standby
 Vivono in `docs/standby.md`: non si leggono a inizio sessione. Un argomento nuovo si aggiunge lì, non qui.

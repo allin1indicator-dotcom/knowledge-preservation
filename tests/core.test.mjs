@@ -366,6 +366,26 @@ test('recording file name carries the question when there is one', () => {
 // ---- nextStep: the one thing to do now ----
 import { nextStep, afterSteps } from '../app/js/nextstep.js';
 import { collectKnownNames, parseCleanupAnswer } from '../app/js/cleanup.js';
+import { profileStatus } from '../app/js/nextstep.js';
+test('profile is a guided step before consent, skippable, optional in ctx', () => {
+  const base = { consent: { ...ALL, record_audio: false }, session: { status: 'planned' }, recs: [], trs: [], knowledge: [], cleanups: [] };
+  // no person in ctx: unchanged behaviour
+  assert.equal(nextStep(base).go, 'consent');
+  // empty profile comes before consent
+  const empty = nextStep({ ...base, person: { name: 'A' } });
+  assert.equal(empty.go, 'profile'); assert.equal(empty.skippable, true);
+  // partial profile still asks, with progress
+  const part = nextStep({ ...base, person: { birth_year: 1940 } });
+  assert.equal(part.go, 'profile'); assert.match(part.text, /1 campi su 3/);
+  assert.deepEqual(profileStatus({ birth_year: 1940 }).missing, ['birthplace', 'known_names']);
+  // complete or skipped: moves on to consent
+  const full = { birth_year: 1940, birthplace: 'Lodi', known_names: ['Ada'] };
+  assert.equal(profileStatus(full).done, true);
+  assert.equal(nextStep({ ...base, person: full }).go, 'consent');
+  assert.equal(nextStep({ ...base, person: { profile_skipped: true } }).go, 'consent');
+  // empty array counts as missing
+  assert.equal(profileStatus({ ...full, known_names: [] }).done, false);
+});
 test('nextStep follows the session state', () => {
   const base = { consent: ALL, session: { status: 'planned' }, recs: [], trs: [], knowledge: [], cleanups: [] };
   assert.equal(nextStep({ ...base, consent: { ...ALL, record_audio: false } }).go, 'consent');
