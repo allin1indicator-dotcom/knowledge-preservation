@@ -879,6 +879,25 @@ async function refreshReview(sid) {
   const nb = tmp.firstElementChild;
   nb.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
   box.replaceWith(nb); window.scrollTo(0, y);
+  await refreshAfterStatus(s, snap);
+}
+// Keep the step counters and the «Cosa fare ora» banner in step with the data (no page reload needed).
+async function refreshAfterStatus(s, snap) {
+  const recs = snap.recordings.filter((r) => r.session_id === s.id);
+  const trs = snap.transcripts.filter((t) => t.session_id === s.id);
+  const ctx = { consent: await A.consentFor(s.person_id), session: s, recs, trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
+  const steps = afterSteps(ctx); const next = nextStep(ctx);
+  const badge = { done: '✓ fatto', todo: '→ da fare', blocked: '🔒 bloccato' };
+  document.querySelectorAll('details.step').forEach((d, i) => {
+    const st = steps[i]; if (!st) return;
+    d.className = `step ${st.state}`;
+    const note = d.querySelector('.steptitle .small'); if (note) note.textContent = st.note;
+    const b = d.querySelector('summary > .badge'); if (b) b.textContent = badge[st.state];
+  });
+  const base = `#session/${encodeURIComponent(s.id)}`;
+  const href = next.go === 'consent' ? `#person/${encodeURIComponent(s.person_id)}` : next.go === 'live' ? `${base}/live` : `${base}/after/${next.go.split(':')[1]}`;
+  const box = document.querySelector('.nextbox');
+  if (box) { box.querySelector('.nexttext b').textContent = next.text; const a = box.querySelector('a'); a.textContent = `${next.cta} →`; a.setAttribute('href', href); }
 }
 function cleanupPaste(s, consent, from) {
   return `<div class="card"><h3>Incolla la risposta</h3>
