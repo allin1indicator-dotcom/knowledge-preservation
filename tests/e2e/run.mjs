@@ -498,6 +498,27 @@ try {
   await page.evaluate(() => { location.hash = location.hash.replace('settings', 'home'); });
   await page.evaluate(() => { localStorage.setItem('kp.tips.off', '1'); });
 
+  step('after-interview page: «N da rivedere» and «Cosa fare ora» follow each review tap without leaving the page');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${BASE}#home`);
+  await page.click('a.card:has-text("Giuseppe Rossi")');
+  await page.click('a.card[href^="#session/"]');
+  await page.waitForSelector('h1:has-text("Sessione 1")');
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/after.*$/, '') + '/after/clean'; });
+  await page.waitForSelector('#cleanans');
+  await page.fill('#cleanans', "```text\nTESTO CORRETTO\n[R1-s1] Sono nato a Cerreto.\n\nDUBBI\n| Bozza | Ipotesi | Perché |\n|---|---|---|\n| Cereto | Cerreto | nome noto |\n\nNOMI DA VERIFICARE\nCerreto\n```");
+  await page.click('[data-act=clImport]');
+  await page.waitForFunction(() => /1 dubbi, 1 nomi/.test(document.querySelector('#toast').textContent));
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/after.*$/, '') + '/after/review'; });
+  await page.waitForSelector('#cleanreview');
+  const revNote = () => page.locator('.step:has(.steptitle:has-text("Rivedi dubbi")) .steptitle').textContent();
+  assert.match(await revNote(), /2 da rivedere/);
+  await page.locator('.rv[data-state=open] [data-act=clRev][data-s=confirmed]').first().click();
+  await page.waitForFunction(() => /1 da rivedere/.test([...document.querySelectorAll('.step .steptitle')].find((e) => /Rivedi dubbi/.test(e.textContent)).textContent));
+  await page.locator('.rv[data-state=open] [data-act=clRev][data-s=confirmed]').first().click();
+  await page.waitForFunction(() => /Niente da rivedere/.test([...document.querySelectorAll('.step .steptitle')].find((e) => /Rivedi dubbi/.test(e.textContent)).textContent));
+  assert.ok(await page.locator('#cleanreview').count() === 1); // review block still there
+
   step('load failure: a broken code file shows a way out, not an endless «Caricamento…»');
   const ctxBad = await browser.newContext({ serviceWorkers: 'block' });
   const bad = await ctxBad.newPage();
