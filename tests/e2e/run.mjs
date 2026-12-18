@@ -156,6 +156,16 @@ try {
   assert.equal(await page.locator('#cleanreview details').nth(2).evaluate((d) => d.open), false); // «Testo corretto» is closed
   assert.match(await page.locator('.rv').first().textContent(), /Whisper ha sentito: Cereto → l'AI propone: Cerreto/);
   assert.ok(await page.locator('.rv .ctx').count() >= 1);
+  // guided step 3: the step counter follows the review without leaving the page
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/all$/, '') + '/after/review'; });
+  const step3 = () => page.locator('details.step').filter({ hasText: 'Rivedi dubbi e nomi' }).first().locator('summary').first().textContent();
+  await page.waitForSelector('.nextbox');
+  assert.match(await step3(), /3 da rivedere/);
+  await page.locator('.rv [data-act=clRev][data-s=confirmed]').first().click();
+  await page.waitForFunction(() => /2 da rivedere/.test(document.querySelector('details.step summary').textContent) || [...document.querySelectorAll('details.step')].some((d) => /Rivedi dubbi/.test(d.textContent) && /2 da rivedere/.test(d.querySelector('summary').textContent)));
+  assert.match(await step3(), /2 da rivedere/);
+  await page.evaluate(() => { location.hash = location.hash.replace('/after/review', '/all'); });
+  await page.waitForSelector('.split #cleanreview');
   await page.evaluate(() => window.scrollTo(0, document.querySelector('#cleanreview').offsetTop - 80));
   const y0 = await page.evaluate(() => window.scrollY);
   await page.locator('.rv [data-act=clFixOpen]').first().click();
@@ -163,7 +173,7 @@ try {
   await page.locator('.rv [data-act=clFixSave]').first().click();
   await page.waitForSelector('.rv .badge:text("Corretto da te")');
   assert.ok(await page.locator('.rv b:text("Cerreto Vecchio")').count() >= 1);
-  assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - y0) < 5); // same position, not back on top
+  await page.waitForFunction((y) => Math.abs(window.scrollY - y) < 5, y0, { timeout: 3000 }); // same position, not back on top
   assert.equal(await page.locator('#cleanreview details').first().evaluate((d) => d.open), true);
   await page.locator('.rv [data-act=clRev][data-s=confirmed]').nth(1).click(); // names: first one «Scritto bene»
   await page.waitForSelector('.rv .badge:text("Confermato")');
