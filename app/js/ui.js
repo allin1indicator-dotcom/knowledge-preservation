@@ -879,6 +879,14 @@ async function refreshReview(sid) {
   const nb = tmp.firstElementChild;
   nb.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
   box.replaceWith(nb); window.scrollTo(0, y);
+  // The step-3 counter and the «Cosa fare ora» banner come from the same state: recompute them too.
+  const full = { consent: await A.consentFor(s.person_id), session: s, recs: ctx.recs, trs: ctx.trs, knowledge: snap.knowledge.filter((k) => ctx.trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
+  const st = afterSteps(full).find((x) => x.key === 'review'); const nx = nextStep(full);
+  const sum = nb.closest('details.step');
+  if (sum) { sum.className = `step ${st.state}`; sum.querySelector('.steptitle .muted').textContent = st.note; sum.querySelector('.badge').textContent = { done: '✓ fatto', todo: '→ da fare', blocked: '🔒 bloccato' }[st.state]; }
+  document.querySelectorAll('.nextbox .nexttext b').forEach((b) => { b.textContent = nx.text; });
+  const nxHref = nx.go === 'live' ? `#session/${sid}/live` : `#session/${sid}/after/${nx.go.split(':')[1]}`;
+  if (nx.go !== 'consent') document.querySelectorAll('.nextbox a.btn').forEach((a) => { a.textContent = `${nx.cta} →`; a.setAttribute('href', nxHref); });
 }
 function cleanupPaste(s, consent, from) {
   return `<div class="card"><h3>Incolla la risposta</h3>
