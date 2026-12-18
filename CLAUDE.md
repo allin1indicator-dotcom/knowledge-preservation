@@ -6,3 +6,4 @@
 - Invarianti: originali audio mai modificati (SHA-256); ogni elemento di conoscenza ha provenienza; l'AI produce solo `ai_interpretation`; correzioni = nuove versioni, mai cancellazioni silenziose; visibilità predefinita `private`.
 - Decisioni in `docs/decisioni/NNNN-slug.md`.
 - Preferenze: risposte brevi in italiano, solo ciò che cambia.
+@AGENTS.md

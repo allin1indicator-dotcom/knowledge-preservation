@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adozione</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#161513);--panel:light-dark(#fff,#201e1b);--ink:light-dark(#171512,#efeae2);--mute:light-dark(#5f5a52,#b3ab9f);--line:light-dark(#dad5cb,#38332e);--acc:light-dark(#1f5f5b,#6fc3bb);--warn:light-dark(#8a5a00,#f0cf74);--bad:light-dark(#a3281f,#ff9a8f);--soft:light-dark(#ece8e1,#2a2723);--proj:light-dark(#6b4fa0,#b9a3ee)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+header,main{max-width:1000px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding-top:26px}
+h1{margin:0;font-size:30px;line-height:1.15}h2{font-size:22px;margin:36px 0 10px}
+.sub{color:var(--mute);margin:6px 0 0;font-size:15px}
+.verdict{display:flex;gap:22px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin-top:18px}
+.big{font:700 64px/1 ui-rounded,system-ui,sans-serif}.two{display:flex;gap:18px}.two div{text-align:center}.two b{display:block;font:700 56px/1 ui-rounded,system-ui,sans-serif}.two span{font-size:14px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.lab{font-size:24px;font-weight:700}
+.ok{color:var(--acc)}.mid{color:var(--warn)}.no{color:var(--bad)}
+.verdict p{margin:6px 0 0;font-size:17px}.verdict .mute{color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-top:10px}
+ul.l{margin:0;padding-left:22px}ul.l li{margin:6px 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
+.chip{font:600 15px system-ui,sans-serif;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.fn{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-top:14px}
+.fn h3{margin:0;font-size:21px}.fn .met{color:var(--mute);font-style:italic;margin:2px 0 12px;font-size:16px}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:12px;direction:rtl}.vs>*{direction:ltr}
+@media(max-width:640px){.vs{grid-template-columns:1fr;direction:ltr}.big{font-size:52px}}
+.side{border-radius:12px;padding:12px 14px;background:var(--soft)}
+.side h4{margin:0 0 4px;font-size:14px;letter-spacing:.04em;text-transform:uppercase}
+.side.s h4{color:var(--acc)}.side.p h4{color:var(--proj)}
+.sc{display:flex;align-items:baseline;gap:8px}.sc b{font:700 40px/1 ui-rounded,system-ui,sans-serif}.sc span{font-size:26px;font-weight:700}
+.meter{height:10px;border-radius:5px;background:var(--line);margin:6px 0 8px;overflow:hidden}.meter i{display:block;height:100%}
+.side.s .meter i{background:var(--acc)}.side.p .meter i{background:var(--proj)}
+.side p{margin:0;font-size:16px}
+.tags{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.tag{border-left:5px solid;padding:6px 12px;border-radius:6px;background:var(--soft);font-size:16px}
+.tag b{display:block;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+.tag.g{border-color:var(--acc)}.tag.g b{color:var(--acc)}
+.tag.l{border-color:var(--warn)}.tag.l b{color:var(--warn)}
+.tag.c{border-color:var(--bad)}.tag.c b{color:var(--bad)}
+.tag.x{border-color:var(--mute)}.tag.x b{color:var(--mute)}
+.num{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px}
+.num div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.num b{display:block;font:700 28px/1.1 ui-rounded,system-ui,sans-serif}.num span{font-size:15px;color:var(--mute)}
+.dots{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.dot{font-size:15px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);color:var(--mute)}.dot.y{border-color:var(--acc);color:var(--acc)}.dot.x{border-color:var(--warn);color:var(--warn)}
+main{padding-bottom:80px}.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.three h4{margin:0 0 4px;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}.syn{font-size:20px;font-weight:600;margin:6px 0 14px}@media(max-width:640px){.two b{font-size:40px}.two{gap:12px}.verdict{padding:14px 16px;gap:12px}}.chip{min-height:44px}details.more>summary,details.fn>summary{min-height:44px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}.cnt{opacity:.7;margin-left:4px}@media print{details>*{display:revert!important}}details.more{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px}details.more>summary,details.fn>summary{cursor:pointer;font-weight:600}details.fn{padding:10px 16px}details.fn[open]>summary{margin-bottom:10px}.w{font-weight:700;margin-left:8px}small{color:var(--mute)}
+</style>
+</head>
+<body>
+<header><h1 id="t"></h1><p class="sub" id="s"></p><div class="verdict" id="v"></div></header>
+<main id="out"></main>
+<script>
+var R = __DATA__;
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function word(v){return v===0?['assente','no']:v<35?['debole','no']:v<55?['a metà','mid']:v<75?['buono','ok']:['forte','ok']}
+function side(c,name,v,txt){var w=word(v);return '<div class="side '+c+'"><h4>'+name+'</h4><div class="sc"><span class="'+w[1]+'">'+w[0]+'</span></div><div class="meter"><i style="width:'+v+'%"></i></div><p>'+esc(txt)+'</p></div>'}
+function kind(r){var k=[];if(r.applicabile===false||r.n===16)return ['n'];if(r.conflitto&&r.conflitto_tipo==='vero')k.push('c');if(r.progetto<50&&r.sistema-r.progetto>=15)k.push('l');if(!k.length)k.push('a');return k}
+var vc=R.verdict.label==='conviene'?'ok':(R.verdict.label==='non conviene'?'no':'mid');
+document.getElementById('t').textContent='Adozione · '+R.project;
+document.title='Adozione · '+R.project;
+document.getElementById('s').textContent='Letto in sola lettura: nessuna modifica fatta a '+R.project+' · '+R.date;
+document.getElementById('v').innerHTML='<div class="two"><div><b class="'+vc+'">'+R.verdict.convenienza+'</b><span>Convenienza</span></div><div><b>'+R.verdict.vicinanza+'</b><span>Vicinanza</span></div></div><div><div class="lab '+vc+'">'+esc(R.verdict.label)+(R.ab?'':' <small>(stima: prova prima/dopo non ancora fatta)</small>')+(R.verdict.stabile===false?' <small>· sensibile alle soglie provvisorie</small>':'')+'</div><p>'+esc(R.verdict.reason)+'</p><p class="mute">Prezzo: '+esc(R.verdict.cost)+'</p><details class="more"><summary>Come si calcola</summary><p class="mute"><small>Con Vicinanza da 75 e Convenienza sotto 10 l’etichetta è «già allineato», non «non conviene». Convenienza = divario medio a favore del metodo sulle funzioni applicabili (le cinque Core contano doppio) meno 5 per ogni conflitto vero; da 25 conviene, da 10 in parte. Vicinanza = quanto il progetto è già al livello del metodo. Il voto del metodo è fisso per funzione (features.md).</small></p></details></div>';
+function real(r){return !/^nessuna/i.test(r.perdita||'')}
+function app(){return R.rows.filter(function(r){return r.applicabile!==false&&r.n!==16})}
+function first(t){t=String(t||'');var i=t.search(/[.;]\s/);t=(i>0?t.slice(0,i):t).replace(/\.$/,'');if(t.length>110){t=t.slice(0,110);t=t.slice(0,t.lastIndexOf(' '))+'…'}return t}
+function li(r,t,extra){return '<li><b>'+esc(r.nome||r.funzione)+'</b>'+(extra||'')+': '+esc(first(t))+'</li>'}
+function insights(){var a=app(),
+ g=a.filter(function(r){return !r.rinviata&&r.sistema-r.progetto>=10}).sort(function(x,y){return (y.sistema-y.progetto)-(x.sistema-x.progetto)}).slice(0,4),
+ c=a.filter(function(r){return !r.rinviata&&(real(r)||(r.conflitto&&r.conflitto_tipo==='vero'))}),
+ b=a.filter(function(r){return r.progetto-r.sistema>=10});
+ function ul(x,f,none){return '<ul class="l">'+(x.length?x.map(f).join(''):'<li>'+none+'</li>')+'</ul>'}
+ return '<div class="card"><h2 style="margin-top:0">In 10 secondi</h2>'+(R.sintesi?'<p class="syn">'+esc(R.sintesi)+'</p>':'')+'<div class="three"><div><h4>Cosa guadagni</h4>'+ul(g,function(r){return li(r,r.guadagno)},'Niente di rilevante')+'</div><div><h4>Cosa costa o si perde</h4>'+ul(c,function(r){return li(r,(r.conflitto&&r.conflitto_tipo==='vero')?r.conflitto:r.perdita)},'Niente di rilevante')+'</div><div><h4>Dove '+esc(R.project)+' è già più avanti</h4>'+ul(b,function(r){return li(r,r.equivalente)},'Nessuna funzione')+'</div></div></div>'}
+function card(r){var k=kind(r),w=word(r.progetto),sw=word(r.sistema),b='';
+ var na=(k[0]==='n'),imp=!na&&!r.rinviata&&(k.indexOf('l')>=0||k.indexOf('c')>=0||real(r));
+ if(!na)b+='<div class="tag g"><b>Migliora</b>'+esc(r.guadagno)+'</div>';
+ if(k.indexOf('l')>=0)b+='<div class="tag l"><b>Colma una lacuna</b>'+esc(r.lacuna||('Qui '+R.project+' è indietro rispetto al metodo.'))+'</div>';
+ if(real(r)||!imp)b+='<div class="tag x"><b>Peggiora o costa</b>'+esc(r.perdita)+'</div>';
+ if(r.conflitto&&r.conflitto_tipo==='vero')b+='<div class="tag c"><b>Conflitto</b>'+esc(r.conflitto)+(r.risoluzione?'<br><small>Come lo risolviamo: '+esc(r.risoluzione)+'</small>':'')+'</div>';
+ else if(r.conflitto)b+='<div class="tag x"><b>Differenza di nome o forma</b>'+esc(r.conflitto)+(r.risoluzione?'<br><small>'+esc(r.risoluzione)+'</small>':'')+'</div>';
+ var wl=na?(r.n===16?'fuori confronto':'non applicabile'):w[0],wc=na?'mid':w[1];
+ var proj='<div class="side p"><h4>'+esc(R.project)+' oggi</h4><div class="sc"><span class="'+wc+'">'+wl+'</span></div>'+(na?'':'<div class="meter"><i style="width:'+r.progetto+'%"></i></div>')+'<p>'+esc(r.equivalente)+'</p></div>';
+ var left='<div class="side s"><h4>Con internal_system · maturità '+sw[0]+'</h4><div class="tags">'+b+'</div></div>';
+ var body=(r.metafora?'<div class="met">'+esc(r.metafora)+'</div>':'')+'<div class="vs">'+proj+left+'</div>';
+ if(imp)return '<div class="fn" data-k="'+k.join(' ')+'"><h3>'+r.n+' · '+esc(r.nome||r.funzione)+'</h3>'+body+'</div>';
+ return '<details class="fn" data-k="'+k.join(' ')+'"><summary>'+r.n+' · '+esc(r.nome||r.funzione)+'<span class="w '+wc+'">'+wl+'</span>'+(r.rinviata?'<span class="w mid">rinviata</span>':'')+'</summary>'+body+'</details>'}
+var L={in_breve:'Riassunto iniziale',pr_aperta:'Dice cosa è in corso',prossimo_passo:'Dice il prossimo passo',ids_per_categoria:'Voci con sigla per tema',dettagli:'Dettagli fuori dalle voci',standby:'Idee in pausa a parte',diario:'Diario dei cambi',claude_md:'Regole di lavoro scritte'};
+var m=R.measured||{},dots=Object.keys(m).map(function(k){return '<span class="dot '+(m[k]?'y':'x')+'">'+(m[k]?'✓ ':'· ')+esc(L[k]||k.replace(/_/g,' '))+'</span>'}).join('');
+var M=R.metrics||{},nums=[['words_start_session','parole lette a inizio sessione (regole + riassunto o tutto lo stato + indice memoria, se dato)'],['tokens_start_est','token stimati (parole × 1,5) se si legge tutto'],['items_over_80_words','voci troppo lunghe'],['prs_conformant','consegne recenti con il modulo completo']].filter(function(p){return M[p[0]]!=null}).map(function(p){var v=M[p[0]];if(p[0]==='prs_conformant')v=v+' su '+M.prs_checked;return '<div><b>'+esc(v)+'</b><span>'+p[1]+'</span></div>'}).join('');
+document.getElementById('out').innerHTML=
+ insights()+
+ '<h2>Dove si decide</h2><p><small>Aperte: lacune, conflitti e perdite. Le altre voci sono righe da aprire. A destra com\'è oggi '+esc(R.project)+' (forte, medio o debole: giudizio dai file, non dall\'uso); a sinistra cosa cambia con internal_system.</small></p>'+
+ '<div class="chips" id="f"><button class="chip" aria-pressed="true" data-f="">Tutte</button><button class="chip" aria-pressed="false" data-f="l">Lacune</button><button class="chip" aria-pressed="false" data-f="c">Conflitti</button><button class="chip" aria-pressed="false" data-f="a">Già allineate</button><button class="chip" aria-pressed="false" data-f="n">Fuori confronto</button><button class="chip" id="tg" type="button">Apri tutte</button></div>'+
+ '<div id="list">'+R.rows.map(card).join('')+'</div>'+
+ '<h2>Piano se adotti <button class="chip" id="cp" type="button">Copia piano</button></h2><div class="card"><ol class="l">'+R.plan.map(function(o){return '<li>'+esc(o)+'</li>'}).join('')+'</ol></div>'+
+ '<details class="more"><summary>Offerta completa</summary><ul class="l">'+R.offers.map(function(o){return '<li>'+esc(o)+'</li>'}).join('')+'</ul></details>'+
+ '<details class="more"><summary>Numeri e limiti</summary><div class="num">'+nums+'</div><div class="dots">'+dots+'</div>'+(M.nota_script?'<p><small>Limiti dello script: '+esc(M.nota_script)+'</small></p>':'')+'<p><small>I token sono una stima: parole × 1,5. I consumi veri si misurano con la prova prima/dopo.</small></p></details>'+
+ (R.ab?'<h2>Prova prima / dopo</h2><div class="card"><p>'+esc(R.ab.task)+': token prima '+esc(R.ab.tokens_before)+', dopo '+esc(R.ab.tokens_after)+'</p></div>':'');
+var G=[['Brief','il riassunto in cima al file di stato, letto per primo'],['Core','le cinque funzioni da adottare per prime'],['Token','pezzetto di testo che Claude legge o scrive: più ne legge, più consuma il tuo piano'],['Hub','la pagina che raccoglie lo stato di tutti i progetti'],['git / GitHub','il sistema che tiene lo storico delle versioni online'],['PR (consegna)','una modifica proposta, con descrizione, da approvare prima di unirla'],['Hook','controllo che parte da solo all’inizio o alla fine di una chat'],['Skill','istruzioni che Claude carica quando servono'],['Stima','numero non misurato sull’uso reale']];
+document.getElementById('out').insertAdjacentHTML('beforeend','<details class="more"><summary>Parole usate</summary><ul class="l">'+G.map(function(x){return '<li><b>'+x[0]+'</b>: '+x[1]+'</li>'}).join('')+'</ul></details>');
+(function(){var all=document.querySelectorAll('.fn');Array.prototype.forEach.call(document.querySelectorAll('#f .chip[data-f]'),function(c){var f=c.getAttribute('data-f'),n=Array.prototype.filter.call(all,function(e){return !f||e.getAttribute('data-k').split(' ').indexOf(f)>=0}).length;c.insertAdjacentHTML('beforeend',' <span class="cnt">'+n+'</span>')});
+var tg=document.getElementById('tg');tg.addEventListener('click',function(){var open=tg.getAttribute('data-o')!=='1';Array.prototype.forEach.call(document.querySelectorAll('details.fn'),function(d){d.open=open});tg.setAttribute('data-o',open?'1':'0');tg.textContent=open?'Chiudi tutte':'Apri tutte'});
+var cp=document.getElementById('cp');cp.addEventListener('click',function(){var s=R.plan.map(function(o,i){return (i+1)+'. '+o}).join('\n');var ok=function(){cp.textContent='Copiato';setTimeout(function(){cp.textContent='Copia piano'},1500)};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(s).then(ok,function(){window.prompt('Copia il piano',s)})}else{window.prompt('Copia il piano',s)}});
+window.addEventListener('beforeprint',function(){Array.prototype.forEach.call(document.querySelectorAll('details'),function(d){d.open=true})})})();
+document.getElementById('f').addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b||b.id==='tg'||b.id==='cp')return;var f=b.getAttribute('data-f');Array.prototype.forEach.call(this.children,function(c){c.setAttribute('aria-pressed',c===b)});Array.prototype.forEach.call(document.querySelectorAll('.fn'),function(n){n.style.display=(!f||n.getAttribute('data-k').split(' ').indexOf(f)>=0)?'':'none'})});
+</script>
+</body>
+</html>

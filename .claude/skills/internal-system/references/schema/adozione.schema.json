@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Adozione (adozione.json, letto da references/adopt/render_report.py)",
+  "type": "object",
+  "required": [
+    "project",
+    "repo",
+    "date",
+    "owner",
+    "verdict",
+    "rows",
+    "offers",
+    "plan"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "project": {
+      "type": "string",
+      "minLength": 1
+    },
+    "repo": {
+      "type": "string"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "owner": {
+      "type": "string"
+    },
+    "verdict": {
+      "type": "object",
+      "required": [
+        "label",
+        "reason",
+        "cost"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "stabile": {
+          "type": "boolean"
+        },
+        "label": {
+          "enum": [
+            "conviene",
+            "conviene in parte",
+            "già allineato",
+            "non conviene"
+          ]
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "reason": {
+          "type": "string"
+        },
+        "cost": {
+          "type": "string"
+        },
+        "convenienza": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "vicinanza": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 12,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "required": [
+          "n",
+          "funzione",
+          "cosa_e",
+          "sistema",
+          "progetto",
+          "guadagno",
+          "perdita"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "funzione": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "metafora": {
+            "type": "string"
+          },
+          "lacuna": {
+            "type": "string"
+          },
+          "cosa_e": {
+            "type": "string"
+          },
+          "equivalente": {
+            "type": "string"
+          },
+          "sistema": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "progetto": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "guadagno": {
+            "type": "string"
+          },
+          "perdita": {
+            "type": "string",
+            "minLength": 1
+          },
+          "conflitto": {
+            "type": "string"
+          },
+          "risoluzione": {
+            "type": "string"
+          },
+          "applicabile": {
+            "type": "boolean"
+          },
+          "conflitto_tipo": {
+            "enum": [
+              "nome",
+              "vero"
+            ]
+          },
+          "rinviata": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "offers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "plan": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "measured": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    },
+    "words_start": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "boolean",
+          "string",
+          "array"
+        ]
+      }
+    },
+    "ab": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string"
+        },
+        "tokens_before": {
+          "type": "integer"
+        },
+        "tokens_after": {
+          "type": "integer"
+        }
+      }
+    },
+    "sintesi": {
+      "type": "string",
+      "maxLength": 300
+    }
+  }
+}

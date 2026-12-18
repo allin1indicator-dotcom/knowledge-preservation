@@ -1,0 +1,9 @@
+{
+  "skills": ["run-task", "close-session", "tidy", "learn", "import-briefing", "develop-idea", "apply-method", "dashboard-database", "pending", "internal-system", "analyze-chat"],
+  "areas": ["metodo", "dashboard", "liquiraid", "ricerca-clienti", "controlli", "video", "idee", "EFF"],
+  "same_episode_skills": ["close-session"],
+  "fix_markers": ["\\bnon (va|funziona|è|era|ho chiesto|torna|risulta)\\b", "\\bsbagliat", "\\berror", "\\brifai\\b", "\\bdi nuovo\\b", "\\bancora\\b", "\\bmanca\\b", "\\bcorreg", "\\bproblema\\b", "\\binvece\\b", "\\bwrong\\b", "\\bfix\\b"],
+  "gap_hours": 6,
+  "reopen_hours": 1,
+  "flag": {"min_episodes": 3, "min_additional_share": 0.3, "min_cumulative_additional": 300000}
+}
