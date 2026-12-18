@@ -867,18 +867,13 @@ ACT.clFixSave = async (el) => {
   toast('Salvato: la tua parola resta, il testo dell\'AI non cambia');
   await refreshReview(el.dataset.id);
 };
-// Redraw only the review block: no jump to the top, open/closed panels kept.
-async function refreshReview(sid) {
-  const box = document.getElementById('cleanreview');
-  if (!box) return rerender();
-  const s = await A.mustGet('sessions', sid); const snap = await A.snapshot();
-  const ctx = { recs: snap.recordings.filter((r) => r.session_id === sid), trs: snap.transcripts.filter((t) => t.session_id === sid) };
-  const was = [...box.querySelectorAll('details')].map((d) => d.open);
+// Redraw the whole page (step summary counter and «Cosa fare ora» depend on the review state), keeping scroll and open/closed panels.
+async function refreshReview() {
+  const was = [...app.querySelectorAll('details')].map((d) => d.open);
   const y = window.scrollY;
-  const tmp = document.createElement('div'); tmp.innerHTML = cleanupReview(s, ctx);
-  const nb = tmp.firstElementChild;
-  nb.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
-  box.replaceWith(nb); window.scrollTo(0, y);
+  await rerender();
+  app.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
+  window.scrollTo(0, y);
 }
 function cleanupPaste(s, consent, from) {
   return `<div class="card"><h3>Incolla la risposta</h3>
