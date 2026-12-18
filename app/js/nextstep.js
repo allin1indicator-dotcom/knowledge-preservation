@@ -30,9 +30,40 @@ export function afterSteps({ consent, recs = [], trs = [], knowledge = [], clean
   ];
 }
 
-// The single next action: { key, text, cta, go } where go is consent | live | after:<step> | book.
+// Profile as a guided step BEFORE consent. The fields are the ones that drive questions and name correction.
+// need: 'core' = asked in the guided step (blocks it), 'extra' = offered but optional. «Nomi da riconoscere» is the one that matters most.
+export const PROFILE_FIELDS = [
+  { key: 'birth_year', title: 'Anno di nascita', need: 'core', why: 'Serve a proporre gli eventi storici vissuti' },
+  { key: 'birthplace', title: 'Luogo di nascita', need: 'core', why: 'Serve per le domande sull\'infanzia' },
+  { key: 'known_names', title: 'Nomi da riconoscere', need: 'core', why: 'Familiari, animali, paesi, soprannomi: aiutano a correggere i nomi sbagliati' },
+  { key: 'places', title: 'Luoghi di vita', need: 'extra', why: 'Luoghi dove ha vissuto' },
+  { key: 'professions', title: 'Mestieri', need: 'extra', why: 'Domande sul mestiere' },
+  { key: 'skills', title: 'Competenze', need: 'extra', why: 'Cose che sa fare' },
+  { key: 'spouse_name', title: 'Coniuge o partner', need: 'extra', why: 'Domande sulla vita di coppia' },
+  { key: 'interests', title: 'Interessi', need: 'extra', why: 'Domande più personali' },
+  { key: 'bio_context', title: 'Note di contesto', need: 'extra', why: 'Altro che l\'intervistatore sa già' },
+];
+const hasValue = (v) => (Array.isArray(v) ? v.some((x) => String(x).trim()) : v != null && String(v).trim() !== '');
+
+// The plan of the profile step: each field filled/missing, plus an overall state.
+// done = every core field filled; skipped = user chose to go on (person.profile_skipped). Never forced.
+export function profileSteps(person = {}) {
+  const fields = PROFILE_FIELDS.map((f) => ({ ...f, filled: hasValue(person[f.key]) }));
+  const missingCore = fields.filter((f) => f.need === 'core' && !f.filled);
+  const skipped = !!person.profile_skipped;
+  const state = !missingCore.length ? 'done' : skipped ? 'skipped' : 'todo';
+  return { state, skipped, fields, missingCore: missingCore.map((f) => f.key), filled: fields.filter((f) => f.filled).length, total: fields.length,
+    note: !missingCore.length ? 'Profilo essenziale compilato' : `Mancano: ${missingCore.map((f) => f.title.toLowerCase()).join(', ')}` };
+}
+
+// The single next action: { key, text, cta, go } where go is profile | consent | live | after:<step> | book.
+// ctx.person is optional: without it the profile step is not evaluated (older callers keep working).
 export function nextStep(ctx) {
-  const { consent, session, recs = [] } = ctx;
+  const { consent, session, recs = [], person } = ctx;
+  if (person) {
+    const pr = profileSteps(person);
+    if (pr.state === 'todo') return { key: 'profile', text: pr.note, cta: 'Compila il profilo', go: 'profile' };
+  }
   if (!consent.record_audio) return { key: 'consent', text: 'Manca il consenso a registrare', cta: 'Registra il consenso', go: 'consent' };
   if (session.status !== 'done') {
     return recs.length

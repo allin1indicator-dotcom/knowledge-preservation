@@ -364,7 +364,7 @@ test('recording file name carries the question when there is one', () => {
 });
 
 // ---- nextStep: the one thing to do now ----
-import { nextStep, afterSteps } from '../app/js/nextstep.js';
+import { nextStep, afterSteps, profileSteps } from '../app/js/nextstep.js';
 import { collectKnownNames, parseCleanupAnswer } from '../app/js/cleanup.js';
 test('nextStep follows the session state', () => {
   const base = { consent: ALL, session: { status: 'planned' }, recs: [], trs: [], knowledge: [], cleanups: [] };
@@ -598,4 +598,25 @@ test('story store: versions are appended, review keeps history, export hides unr
   assert.equal(full.stories.length, 2);
   const fam = JSON.parse(new TextDecoder().decode((await readZip(await a.exportArchive({ audience: 'family' }))).get('archive.json')));
   assert.equal(fam.stories.length, 0); // default visibility private
+});
+
+// ---- profile as a guided step before consent ----
+test('profileSteps: core fields decide, skip and extras do not block', () => {
+  assert.equal(profileSteps({}).state, 'todo');
+  assert.deepEqual(profileSteps({}).missingCore, ['birth_year', 'birthplace', 'known_names']);
+  const core = { birth_year: 1940, birthplace: 'Lodi', known_names: ['Adda'] };
+  assert.equal(profileSteps(core).state, 'done');
+  assert.equal(profileSteps({ ...core, known_names: [' '] }).state, 'todo');
+  assert.equal(profileSteps({ profile_skipped: true }).state, 'skipped');
+  assert.equal(profileSteps(core).filled, 3);
+  assert.match(profileSteps({ birth_year: 1940 }).note, /luogo di nascita, nomi da riconoscere/);
+});
+
+test('nextStep puts the profile before consent, only when a person is given', () => {
+  const base = { consent: { ...ALL, record_audio: false }, session: { status: 'planned' }, recs: [], trs: [], knowledge: [], cleanups: [] };
+  assert.equal(nextStep(base).go, 'consent');
+  assert.equal(nextStep({ ...base, person: {} }).go, 'profile');
+  const full = { birth_year: 1940, birthplace: 'Lodi', known_names: 'Adda' };
+  assert.equal(nextStep({ ...base, person: full }).go, 'consent');
+  assert.equal(nextStep({ ...base, person: { profile_skipped: true } }).go, 'consent');
 });
