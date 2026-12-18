@@ -869,16 +869,14 @@ ACT.clFixSave = async (el) => {
 };
 // Redraw only the review block: no jump to the top, open/closed panels kept.
 async function refreshReview(sid) {
-  const box = document.getElementById('cleanreview');
-  if (!box) return rerender();
-  const s = await A.mustGet('sessions', sid); const snap = await A.snapshot();
-  const ctx = { recs: snap.recordings.filter((r) => r.session_id === sid), trs: snap.transcripts.filter((t) => t.session_id === sid) };
-  const was = [...box.querySelectorAll('details')].map((d) => d.open);
+  if (!document.getElementById('cleanreview')) return rerender();
+  // Full redraw so the step counter and «Cosa fare ora» follow the state; panels and scroll position are kept.
+  const was = [...document.querySelectorAll('#app details')].map((d) => d.open);
   const y = window.scrollY;
-  const tmp = document.createElement('div'); tmp.innerHTML = cleanupReview(s, ctx);
-  const nb = tmp.firstElementChild;
-  nb.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
-  box.replaceWith(nb); window.scrollTo(0, y);
+  await rerender();
+  document.querySelectorAll('#app details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
+  window.scrollTo(0, y);
+  requestAnimationFrame(() => window.scrollTo(0, y)); // late layout (audio, images) must not shift the page
 }
 function cleanupPaste(s, consent, from) {
   return `<div class="card"><h3>Incolla la risposta</h3>

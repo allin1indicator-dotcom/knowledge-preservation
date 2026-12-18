@@ -156,6 +156,16 @@ try {
   assert.equal(await page.locator('#cleanreview details').nth(2).evaluate((d) => d.open), false); // «Testo corretto» is closed
   assert.match(await page.locator('.rv').first().textContent(), /Whisper ha sentito: Cereto → l'AI propone: Cerreto/);
   assert.ok(await page.locator('.rv .ctx').count() >= 1);
+  // step 3 view: the step counter follows the answers without leaving the page
+  await page.evaluate(() => { location.hash = location.hash.replace('/all', '/after/review'); });
+  await page.waitForSelector('.nextbox');
+  const stepNote = () => page.locator('details.step', { hasText: 'Rivedi dubbi e nomi' }).locator('summary').first().textContent();
+  assert.match(await stepNote(), /3 da rivedere/);
+  await page.locator('.rv [data-act=clRev][data-s=confirmed]').first().click();
+  await page.waitForFunction(() => [...document.querySelectorAll('details.step summary')].some((x) => /Rivedi dubbi e nomi.*2 da rivedere/.test(x.textContent)));
+  assert.match(await stepNote(), /2 da rivedere/);
+  await page.evaluate(() => { location.hash = location.hash.replace('/after/review', '/all'); });
+  await page.waitForSelector('.split #cleanreview');
   await page.evaluate(() => window.scrollTo(0, document.querySelector('#cleanreview').offsetTop - 80));
   const y0 = await page.evaluate(() => window.scrollY);
   await page.locator('.rv [data-act=clFixOpen]').first().click();
