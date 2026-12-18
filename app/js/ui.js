@@ -317,6 +317,7 @@ ACT.stFix = async (el) => {
   if (t == null) return;
   await A.reviewStoryParagraph(st.id, par.id, 'corrected', t); await storyView(st.person_id);
 };
+const sessionNextHref = (next, sid, pid) => next.go === 'consent' ? `#person/${esc(pid)}` : next.go === 'live' ? `#session/${esc(sid)}/live` : `#session/${esc(sid)}/after/${next.go.split(':')[1]}`;
 // «Cosa fare ora» for a person: the next step of the latest session, computed from state only.
 function personNext(p, snap, consent) {
   const sessions = snap.sessions.filter((x) => x.person_id === p.id).sort((a, b) => a.number - b.number);
@@ -647,7 +648,7 @@ async function session(id, sub, stepParam) {
   const ctx = { consent, session: s, recs, trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
   const next = nextStep(ctx);
   const base = `#session/${esc(id)}`;
-  const nextHref = next.go === 'consent' ? `#person/${esc(p.id)}` : next.go === 'live' ? `${base}/live` : next.go === 'after:book' ? `${base}/after/book` : `${base}/after/${next.go.split(':')[1]}`;
+  const nextHref = sessionNextHref(next, id, p.id);
   const back = (href, label) => `<p class="small"><a href="${href}">← ${label}</a></p>`;
   const nextBox = `<div class="card nextbox"><p class="small muted">Cosa fare ora</p><p class="nexttext"><b>${esc(next.text)}</b></p><a class="btn primary big" href="${nextHref}">${esc(next.cta)} →</a></div>`;
   const hubHtml = () => `${back(`#person/${esc(p.id)}`, esc(p.name))}<h1>Sessione ${s.number}: ${esc(s.title)}</h1>${nextBox}
@@ -750,7 +751,7 @@ async function session(id, sub, stepParam) {
       book: `<p class="row"><a class="btn primary" href="#story/${esc(p.id)}">Racconto per capitoli</a><a class="btn" href="#book/${esc(p.id)}">Libro di famiglia</a><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza</a><a class="btn primary" href="#archive">Backup</a></p>`,
     };
     return `${back(base, 'Sessione')}<h1>Dopo l'intervista · ${esc(p.name)}</h1>${nextBox}
-      ${steps.map((st, i) => `<details class="step ${st.state}" ${st.key === want ? 'open' : ''}><summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted">${esc(st.note)}</span></span><span class="who who-${st.who}">${{ app: 'App', ai: 'Assistente', you: 'Tu' }[st.who]}</span><span class="badge">${badge[st.state]}</span></summary><div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
+      ${steps.map((st, i) => `<details class="step ${st.state}" data-key="${st.key}" ${st.key === want ? 'open' : ''}><summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted">${esc(st.note)}</span></span><span class="who who-${st.who}">${{ app: 'App', ai: 'Assistente', you: 'Tu' }[st.who]}</span><span class="badge">${badge[st.state]}</span></summary><div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
   };
   if (!['all', 'live', 'after'].includes(sub)) { app.innerHTML = hubHtml(); return; }
   const lostHelp = `<p><b>Cosa fare ora:</b> ${esc(next.text)}</p><p><a class="btn primary mini" href="${nextHref}">${esc(next.cta)} →</a></p>`;
@@ -879,6 +880,26 @@ async function refreshReview(sid) {
   const nb = tmp.firstElementChild;
   nb.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
   box.replaceWith(nb); window.scrollTo(0, y);
+  await refreshProgress(s, snap);
+}
+// Keep the step-3 counter and the «Cosa fare ora» banner in step with the review block (no full re-render).
+async function refreshProgress(s, snap) {
+  const p = snap.persons.find((x) => x.id === s.person_id);
+  const consent = await A.consentFor(s.person_id);
+  const trs = snap.transcripts.filter((t) => t.session_id === s.id);
+  const ctx = { consent, session: s, recs: snap.recordings.filter((r) => r.session_id === s.id), trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
+  const st = afterSteps(ctx).find((x) => x.key === 'review');
+  const det = document.querySelector('details.step[data-key="review"]');
+  if (det && st) {
+    det.className = `step ${st.state}`;
+    const note = det.querySelector('.steptitle .small'); if (note) note.textContent = st.note;
+    const badge = det.querySelector('summary > .badge'); if (badge) badge.textContent = { done: '✓ fatto', todo: '→ da fare', blocked: '🔒 bloccato' }[st.state];
+  }
+  const next = nextStep(ctx);
+  document.querySelectorAll('.nextbox').forEach((box) => {
+    const t = box.querySelector('.nexttext b'); if (t) t.textContent = next.text;
+    const a = box.querySelector('a.btn'); if (a) { a.textContent = `${next.cta} →`; a.setAttribute('href', sessionNextHref(next, s.id, p.id)); }
+  });
 }
 function cleanupPaste(s, consent, from) {
   return `<div class="card"><h3>Incolla la risposta</h3>
