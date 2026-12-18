@@ -867,18 +867,17 @@ ACT.clFixSave = async (el) => {
   toast('Salvato: la tua parola resta, il testo dell\'AI non cambia');
   await refreshReview(el.dataset.id);
 };
-// Redraw only the review block: no jump to the top, open/closed panels kept.
-async function refreshReview(sid) {
-  const box = document.getElementById('cleanreview');
-  if (!box) return rerender();
-  const s = await A.mustGet('sessions', sid); const snap = await A.snapshot();
-  const ctx = { recs: snap.recordings.filter((r) => r.session_id === sid), trs: snap.transcripts.filter((t) => t.session_id === sid) };
-  const was = [...box.querySelectorAll('details')].map((d) => d.open);
+// Redraw the page after a review change so every counter ("N da rivedere" in the step header, the «Cosa fare ora» banner)
+// follows. No jump to the top: scroll, open/closed panels and pasted text are kept.
+async function refreshReview() {
+  const was = [...app.querySelectorAll('details')].map((d) => d.open);
+  const vals = [...app.querySelectorAll('textarea[id], input[id]')].filter((e) => e.type !== 'file').map((e) => [e.id, e.value]);
   const y = window.scrollY;
-  const tmp = document.createElement('div'); tmp.innerHTML = cleanupReview(s, ctx);
-  const nb = tmp.firstElementChild;
-  nb.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
-  box.replaceWith(nb); window.scrollTo(0, y);
+  await rerender();
+  const now = [...app.querySelectorAll('details')];
+  now.forEach((d, k) => { if (k < was.length && was.length === now.length) d.open = was[k]; });
+  for (const [i, v] of vals) { const e = document.getElementById(i); if (e && !e.value) e.value = v; }
+  window.scrollTo(0, y);
 }
 function cleanupPaste(s, consent, from) {
   return `<div class="card"><h3>Incolla la risposta</h3>
