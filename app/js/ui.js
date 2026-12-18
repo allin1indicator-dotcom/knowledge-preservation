@@ -879,6 +879,18 @@ async function refreshReview(sid) {
   const nb = tmp.firstElementChild;
   nb.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
   box.replaceWith(nb); window.scrollTo(0, y);
+  await refreshAfterChrome(sid);
+}
+// The step-3 header counter and the «Cosa fare ora» banner live outside the review block: redraw the whole page, keeping panels and scroll.
+async function refreshAfterChrome(sid) {
+  if (!document.querySelector('details.step')) return;
+  const steps = [...document.querySelectorAll('details.step')].map((d) => d.open);
+  const inner = [...document.querySelectorAll('details.step details')].map((d) => d.open);
+  const y = window.scrollY;
+  await rerender();
+  document.querySelectorAll('details.step').forEach((d, k) => { if (k < steps.length) d.open = steps[k]; });
+  document.querySelectorAll('details.step details').forEach((d, k) => { if (k < inner.length) d.open = inner[k]; });
+  window.scrollTo(0, y);
 }
 function cleanupPaste(s, consent, from) {
   return `<div class="card"><h3>Incolla la risposta</h3>
