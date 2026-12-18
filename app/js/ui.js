@@ -1267,7 +1267,7 @@ function kCard(k, persons, ses, trs) {
   return `<div class="card" id="k-${esc(k.id)}">
     <div class="row" style="justify-content:space-between"><span class="badge">${esc(KNOWLEDGE_TYPES[k.type])}</span><span class="row">${badgeNature(k.nature)}${badgeReview(k.review.status)}</span></div>
     <h3>${esc(k.title)}</h3>
-    ${k.quote ? `<blockquote>«${esc(k.quote)}»</blockquote><p class="small muted">Parole del narratore (letterali)</p>` : '<p class="small b-bad">Nessuna citazione letterale verificata: confronta con la trascrizione.</p>'}
+    ${k.quote ? `<blockquote>«${esc(k.quote)}»</blockquote><p class="small muted">${k.quote_basis === 'reviewed_text' ? '<span class="badge">dal testo rivisto</span> Parole del narratore nel testo corretto da te, non nella trascrizione originale' : 'Parole del narratore (letterali)'}</p>` : '<p class="small b-bad">Nessuna citazione letterale verificata: confronta con la trascrizione.</p>'}
     <p>${esc(k.statement)}</p>
     ${['opinion', 'belief', 'hypothesis'].includes(k.type) ? '<p class="small muted">Punto di vista del narratore, non un fatto.</p>' : ''}
     <p class="small"><b>Il riassunto è fedele a ciò che ha detto?</b></p>

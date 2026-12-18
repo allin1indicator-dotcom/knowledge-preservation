@@ -269,6 +269,9 @@ test('book: thematic chapters from reviewed knowledge only; family copy needs sh
   const fam = buildBook({ person: p, knowledge: snap.knowledge, sessions: snap.sessions, audience: 'family' });
   assert.equal(fam.count, 1);
   assert.match(bookBody(fam), /Idea &lt;C&gt;/);
+  assert.doesNotMatch(bookBody(fam), /dal testo rivisto/);
+  const kq = { ...snap.knowledge.find((k) => k.id === k3.id), quote: 'Parole', quote_basis: 'reviewed_text' };
+  assert.match(bookBody(buildBook({ person: p, knowledge: [kq], sessions: snap.sessions, audience: 'family' })), /Parole».*\(dal testo rivisto\)/);
 });
 
 test('asr helpers: library segments become archive segments', async () => {
