@@ -32,7 +32,7 @@ export function bookBody(book, { play = false } = {}) {
   const sub = [p.birth_year && `nato/a nel ${p.birth_year}`, p.birthplace && `a ${p.birthplace}`].filter(Boolean).join(' ');
   const item = ({ k, session }) => `<section class="bk-item">
     <h3>${esc(k.title)}</h3>
-    ${k.quote ? `<blockquote>«${esc(k.quote)}»</blockquote><p class="bk-sum">${esc(k.statement)}</p>` : `<p>${esc(k.statement)}</p>`}
+    ${k.quote ? `<blockquote>«${esc(k.quote)}»</blockquote>${k.quote_basis === 'reviewed_text' ? '<p class="bk-basis">Citazione dal testo rivisto (con le correzioni del narratore o della famiglia).</p>' : ''}<p class="bk-sum">${esc(k.statement)}</p>` : `<p>${esc(k.statement)}</p>`}
     <p class="bk-src">Sessione ${session?.number ?? '?'}, ${esc(session?.date || '')}${k.places.length ? ` · ${esc(k.places.join(', '))}` : ''}${k.period ? ` · ${esc(k.period)}` : ''}${play && k.recording_id && k.time_start != null ? ` <button data-act="play" data-rec="${esc(k.recording_id)}" data-t="${k.time_start}">▶ Ascolta</button>` : ''}</p></section>`;
   return `<header class="bk-head"><h1>${esc(p.name)}</h1>${sub ? `<p class="bk-sub">${esc(sub)}</p>` : ''}
     <p class="bk-note">Le parole tra virgolette sono quelle del narratore. I capitoli raccontati sono montati con l'aiuto di un'intelligenza artificiale usando solo le sue frasi, e riletti da una persona. I riassunti sono stati preparati con l'aiuto di un'intelligenza artificiale e riletti da una persona. Opinioni e ricordi sono riportati come sono stati raccontati.</p></header>
@@ -41,7 +41,7 @@ export function bookBody(book, { play = false } = {}) {
     ${book.openQuestions.length ? `<article class="bk-chap"><h2>Da raccontare ancora</h2><ul>${book.openQuestions.map((q) => `<li>${esc(q)}</li>`).join('')}</ul></article>` : ''}`;
 }
 
-export const BOOK_CSS = `body{font:18px/1.6 Georgia,serif;max-width:40em;margin:2em auto;padding:0 1em;color:#222}h1{font-size:2.2em;margin:.2em 0}h2{margin-top:2em;border-bottom:1px solid #999}h3{margin:1.4em 0 .2em}blockquote{margin:.4em 0;padding-left:1em;border-left:3px solid #999;font-size:1.1em}.bk-sum{color:#444;font-style:italic;margin:.3em 0}.bk-src,.bk-sub,.bk-note{color:#666;font-size:.85em}.bk-chap{break-before:page}.bk-chap:first-of-type{break-before:auto}.bk-item{break-inside:avoid}`;
+export const BOOK_CSS = `body{font:18px/1.6 Georgia,serif;max-width:40em;margin:2em auto;padding:0 1em;color:#222}h1{font-size:2.2em;margin:.2em 0}h2{margin-top:2em;border-bottom:1px solid #999}h3{margin:1.4em 0 .2em}blockquote{margin:.4em 0;padding-left:1em;border-left:3px solid #999;font-size:1.1em}.bk-sum{color:#444;font-style:italic;margin:.3em 0}.bk-src,.bk-sub,.bk-note,.bk-basis{color:#666;font-size:.85em}.bk-basis{margin:.2em 0;font-style:italic}.bk-chap{break-before:page}.bk-chap:first-of-type{break-before:auto}.bk-item{break-inside:avoid}`;
 
 export function bookHtml(book) {
   return `<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(book.person.name)}</title><style>${BOOK_CSS}</style><body>${bookBody(book)}<p class="bk-note">Generato dall'Archivio delle testimonianze il ${new Date().toISOString().slice(0, 10)}.</p></body></html>`;

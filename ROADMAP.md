@@ -22,7 +22,7 @@
 ## Adesso
 | ID | Cosa | Chi | Stato | Da |
 |---|---|---|---|---|
-| app-01 | Mostrare in interfaccia e libro che una citazione viene dal testo rivisto (`quote_basis: reviewed_text`) | | aperto | — |
+| app-01 | Mostrare in interfaccia e libro che una citazione viene dal testo rivisto (`quote_basis: reviewed_text`) | | fatto | ab/B-t2 |
 | app-02 | Il contatore «N da rivedere» e il banner «Cosa fare ora» si aggiornano solo uscendo e rientrando | | aperto | — |
 | app-03 | Profilo come passo guidato prima del consenso (inizio persona) | | aperto | — |
 

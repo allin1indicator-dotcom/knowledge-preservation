@@ -271,6 +271,14 @@ test('book: thematic chapters from reviewed knowledge only; family copy needs sh
   assert.match(bookBody(fam), /Idea &lt;C&gt;/);
 });
 
+test('book: a quote from the reviewed text is marked, a plain one is not', async () => {
+  const { bookBody } = await import('../app/js/book.js');
+  const base = { title: 'T', statement: 'S', places: [], period: '' };
+  const mk = (extra) => ({ person: { name: 'N' }, narrative: [], openQuestions: [], chapters: [{ title: 'C', items: [{ k: { ...base, quote: 'Q', ...extra }, session: null }] }] });
+  assert.match(bookBody(mk({ quote_basis: 'reviewed_text' })), /Citazione dal testo rivisto/);
+  assert.doesNotMatch(bookBody(mk({})), /testo rivisto/);
+});
+
 test('asr helpers: library segments become archive segments', async () => {
   const { toSegments } = await import('../app/js/asr.js');
   assert.deepEqual(toSegments([{ timeStart: 180000, timeEnd: 182500, text: ' Ciao ' }, { timeStart: 183000, timeEnd: 184000, text: ' ' }]), [{ start: 180, end: 182.5, speaker: '', text: 'Ciao' }]);

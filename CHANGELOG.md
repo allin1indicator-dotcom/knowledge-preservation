@@ -1,5 +1,6 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
+- 2026-12-18: citazione dal testo rivisto (`quote_basis: reviewed_text`) ora visibile: badge «dal testo rivisto» nella revisione, nota sotto la citazione nel libro e nell’esportazione Markdown (app-01).
 
 - 2026-12-17: racconto fedele (decisione 0008): tabella `stories`, prompt «montare un capitolo», controlli `checkStory` (numeri, nomi, parole nuove, negazioni, [?], lunghezza, brani saltati), pagina «Racconto per capitoli» con revisione per paragrafo, libro con capitoli raccontati; kit `montare-capitolo.md`.
 - 2026-12-17: correzione per risposta: «Correggi le pronte (N)» fa un solo prompt per le risposte non ancora corrette; ogni incollo è una versione che copre quelle risposte (`recording_ids`), la più recente per risposta è quella corrente; `answerTimings` misura i tempi dai timestamp esistenti.

@@ -42,7 +42,7 @@ Piano C2 (in corso): fatti copia, registrazione a pezzi con recupero, correzione
 Aperto dopo la sessione del 2026-12-17 (percorso guidato, vedi `docs/decisioni/0007-percorso-guidato-e-flusso-con-l-assistente.md`):
 1. **Prova su telefono vero** dell'intero percorso: consenso → intervista (modalità concentrata, risposta salvata, Aggiungi/Rifai/Elimina, Avanti) → dopo l'intervista (6 passi) con le strisce guida. Annotare dove ci si perde.
 2. **Prova con ChatGPT vero**: prompt gentile di correzione (se esce dal formato, rialzare un po' il tono), estrazione dal testo rivisto (ids `R1-s2` e citazioni), domande nuove senza doppioni (i doppioni semantici dipendono dal prompt).
-3. Mostrare nell'interfaccia e nel libro che una citazione viene dal testo rivisto (`quote_basis: reviewed_text`): oggi è salvato ma non evidenziato.
+3. ~~Citazione dal testo rivisto~~: ora evidenziata in revisione, libro ed esportazione Markdown.
 4. Il contatore «N da rivedere» in cima al passo 3 e il banner «Cosa fare ora» si aggiornano solo uscendo e rientrando.
 5. Fase 2: profilo come passo guidato prima del consenso (inizio persona); colonna laterale su computer anche nella schermata «Risposta salvata»; applicare la regola «titolo → stato → azione → dettagli» alle altre pagine (Revisione, Archivio, Libro).
 6. Ogni volta che un prompt cambia: `npm run kit` e `npm run kit:pdf` (serve `npm i --no-save marked`).
