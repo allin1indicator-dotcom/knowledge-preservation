@@ -750,7 +750,7 @@ async function session(id, sub, stepParam) {
       book: `<p class="row"><a class="btn primary" href="#story/${esc(p.id)}">Racconto per capitoli</a><a class="btn" href="#book/${esc(p.id)}">Libro di famiglia</a><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza</a><a class="btn primary" href="#archive">Backup</a></p>`,
     };
     return `${back(base, 'Sessione')}<h1>Dopo l'intervista · ${esc(p.name)}</h1>${nextBox}
-      ${steps.map((st, i) => `<details class="step ${st.state}" ${st.key === want ? 'open' : ''}><summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted">${esc(st.note)}</span></span><span class="who who-${st.who}">${{ app: 'App', ai: 'Assistente', you: 'Tu' }[st.who]}</span><span class="badge">${badge[st.state]}</span></summary><div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
+      ${steps.map((st, i) => `<details class="step ${st.state}" data-step="${st.key}" ${st.key === want ? 'open' : ''}><summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted stepnote">${esc(st.note)}</span></span><span class="who who-${st.who}">${{ app: 'App', ai: 'Assistente', you: 'Tu' }[st.who]}</span><span class="badge stepbadge">${badge[st.state]}</span></summary><div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
   };
   if (!['all', 'live', 'after'].includes(sub)) { app.innerHTML = hubHtml(); return; }
   const lostHelp = `<p><b>Cosa fare ora:</b> ${esc(next.text)}</p><p><a class="btn primary mini" href="${nextHref}">${esc(next.cta)} →</a></p>`;
@@ -879,6 +879,31 @@ async function refreshReview(sid) {
   const nb = tmp.firstElementChild;
   nb.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
   box.replaceWith(nb); window.scrollTo(0, y);
+  await refreshAfterChrome(sid, s, snap);
+}
+// Keep the step counters («N da rivedere») and the «Cosa fare ora» banner in step with the data, without a full redraw.
+async function refreshAfterChrome(sid, s, snap) {
+  const steps = document.querySelectorAll('details.step[data-step]');
+  if (!steps.length) return;
+  const consent = await A.consentFor(s.person_id);
+  const trs = snap.transcripts.filter((t) => t.session_id === sid);
+  const ctx = { consent, session: s, recs: snap.recordings.filter((r) => r.session_id === sid), trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
+  const badge = { done: '✓ fatto', todo: '→ da fare', blocked: '🔒 bloccato' };
+  for (const st of afterSteps(ctx)) {
+    const d = document.querySelector(`details.step[data-step="${st.key}"]`); if (!d) continue;
+    d.classList.remove('done', 'todo', 'blocked'); d.classList.add(st.state);
+    d.querySelector('.stepnote').textContent = st.note;
+    d.querySelector('.stepbadge').textContent = badge[st.state];
+  }
+  const n = nextStep(ctx);
+  const box = document.querySelector('.nextbox');
+  if (box) {
+    const href = n.go === 'consent' ? `#person/${s.person_id}` : n.go === 'live' ? `#session/${sid}/live` : `#session/${sid}/after/${n.go.split(':')[1]}`;
+    box.querySelector('.nexttext b').textContent = n.text;
+    const a = box.querySelector('a.btn'); if (a) { a.textContent = `${n.cta} →`; a.setAttribute('href', href); }
+    const lost = document.querySelector('.lostsheet');
+    if (lost) { lost.querySelector('p:first-child').innerHTML = `<b>Cosa fare ora:</b> ${esc(n.text)}`; const la = lost.querySelector('a.btn.mini.primary'); if (la) { la.textContent = `${n.cta} →`; la.setAttribute('href', href); } }
+  }
 }
 function cleanupPaste(s, consent, from) {
   return `<div class="card"><h3>Incolla la risposta</h3>
