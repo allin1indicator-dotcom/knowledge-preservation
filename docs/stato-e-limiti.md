@@ -43,7 +43,7 @@ Aperto dopo la sessione del 2026-12-17 (percorso guidato, vedi `docs/decisioni/0
 1. **Prova su telefono vero** dell'intero percorso: consenso → intervista (modalità concentrata, risposta salvata, Aggiungi/Rifai/Elimina, Avanti) → dopo l'intervista (6 passi) con le strisce guida. Annotare dove ci si perde.
 2. **Prova con ChatGPT vero**: prompt gentile di correzione (se esce dal formato, rialzare un po' il tono), estrazione dal testo rivisto (ids `R1-s2` e citazioni), domande nuove senza doppioni (i doppioni semantici dipendono dal prompt).
 3. Mostrare nell'interfaccia e nel libro che una citazione viene dal testo rivisto (`quote_basis: reviewed_text`): oggi è salvato ma non evidenziato.
-4. Il contatore «N da rivedere» in cima al passo 3 e il banner «Cosa fare ora» si aggiornano solo uscendo e rientrando.
+4. (Risolto) Il contatore «N da rivedere» e il banner «Cosa fare ora» ora si aggiornano subito dopo ogni revisione.
 5. Fase 2: profilo come passo guidato prima del consenso (inizio persona); colonna laterale su computer anche nella schermata «Risposta salvata»; applicare la regola «titolo → stato → azione → dettagli» alle altre pagine (Revisione, Archivio, Libro).
 6. Ogni volta che un prompt cambia: `npm run kit` e `npm run kit:pdf` (serve `npm i --no-save marked`).
 Da prima (ancora valido): provare su iPad «Libro», «Salva nel cloud», importazione da Memo Vocali, misurare tempo e memoria su registrazioni lunghe; prima intervista vera; fase 2 cloud (OAuth) solo dopo la prova e un backend.
