@@ -1,6 +1,6 @@
 # 0009: Profilo come passo guidato prima del consenso
 
-**Stato:** proposta (piano e logica; interfaccia non ancora toccata). Voce ROADMAP: app-03.
+**Stato:** attuata (logica, interfaccia e test e2e). Voce ROADMAP: app-03.
 
 ## Contesto
 Il profilo (soprattutto «Nomi da riconoscere») migliora correzione e domande, ma oggi è facoltativo e nascosto in «Profilo»; spesso non viene compilato prima della prima registrazione.

@@ -15,7 +15,7 @@ import { buildStoryUnits, currentStories, storyParagraphText, FLAG_LABELS } from
 import { buildStoryPrompt } from './prompts.js';
 import { buildBook, bookBody, bookHtml, BOOK_CSS } from './book.js';
 import { slug } from './util.js';
-import { nextStep, afterSteps } from './nextstep.js';
+import { nextStep, afterSteps, profileStatus } from './nextstep.js';
 import { splitDuplicates } from './dedupe.js';
 import { TIPS } from './tips.js';
 import { LocalAsr, WHISPER_MODELS } from './asr.js';
@@ -217,7 +217,7 @@ async function home() {
 }
 FORM.newPerson = async (f, d) => {
   const p = await A.createPerson({ name: d.name, birth_year: d.birth_year ? Number(d.birth_year) : null, birthplace: d.birthplace, country: 'IT' });
-  location.hash = `person/${p.id}`;
+  location.hash = `person/${p.id}/profile`;
 };
 
 // ---------- person ----------
@@ -319,6 +319,8 @@ ACT.stFix = async (el) => {
 };
 // «Cosa fare ora» for a person: the next step of the latest session, computed from state only.
 function personNext(p, snap, consent) {
+  const pr = profileStatus(p);
+  if (!pr.done) return { text: pr.filled ? `Profilo da completare (${pr.filled} campi su ${pr.total})` : 'Profilo da compilare prima del consenso', cta: 'Compila il profilo', href: `#person/${esc(p.id)}/profile` };
   const sessions = snap.sessions.filter((x) => x.person_id === p.id).sort((a, b) => a.number - b.number);
   if (!consent.record_audio) return { text: 'Manca il consenso a registrare', cta: 'Registra il consenso', href: consentHref(p.id, `person/${p.id}`) };
   const s = sessions.at(-1);
@@ -391,7 +393,7 @@ async function person(id, sub, fromEnc) {
     ${area('bio_context', 'Contesto (cosa sai già della sua vita)', p.bio_context)}
     ${field('avoid_topics', 'Argomenti delicati o da evitare', p.avoid_topics)}
     <label>Aree da non proporre</label><div class="grid">${AREAS.filter((a) => a.id !== 'closing').map((a) => check(`avoid_${a.id}`, a.title, (p.avoid_areas || []).includes(a.id))).join('')}</div>
-    <p><button class="primary">Salva profilo</button></p>
+    <p class="row"><button class="primary">Salva profilo</button>${profileStatus(p).done ? '' : `<button type="button" data-act="skipProfile" data-id="${esc(id)}">Salta per ora</button>`}</p>
   </form>`; return; }
   if (sub === 'plan') { app.innerHTML = `${back}<h1>Piano e domande · ${esc(p.name)}</h1>
   <h2>Piano delle interviste</h2>
@@ -459,6 +461,7 @@ FORM.profile = async (f, d) => {
   };
   await A.updatePerson(f.dataset.id, patch); toast('Profilo salvato'); location.hash = `person/${f.dataset.id}`;
 };
+ACT.skipProfile = async (el) => { await A.updatePerson(el.dataset.id, { profile_skipped: true }); toast('Profilo saltato: puoi compilarlo quando vuoi'); location.hash = `person/${el.dataset.id}`; };
 FORM.addQuestion = async (f, d) => { await A.addQuestion(f.dataset.id, { text: d.text }); await rerender(); };
 ACT.qStatus = async (el) => { await A.markQuestion(el.dataset.id, el.dataset.s); await rerender(); };
 async function qContext(id) {
@@ -644,10 +647,10 @@ async function session(id, sub, stepParam) {
   </div>`;
 
   // ---- guided modes: hub, live interview, after-interview list. «Vista completa» is the page below. ----
-  const ctx = { consent, session: s, recs, trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
+  const ctx = { person: p, consent, session: s, recs, trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
   const next = nextStep(ctx);
   const base = `#session/${esc(id)}`;
-  const nextHref = next.go === 'consent' ? `#person/${esc(p.id)}` : next.go === 'live' ? `${base}/live` : next.go === 'after:book' ? `${base}/after/book` : `${base}/after/${next.go.split(':')[1]}`;
+  const nextHref = next.go === 'profile' ? `#person/${esc(p.id)}/profile` : next.go === 'consent' ? `#person/${esc(p.id)}` : next.go === 'live' ? `${base}/live` : next.go === 'after:book' ? `${base}/after/book` : `${base}/after/${next.go.split(':')[1]}`;
   const back = (href, label) => `<p class="small"><a href="${href}">← ${label}</a></p>`;
   const nextBox = `<div class="card nextbox"><p class="small muted">Cosa fare ora</p><p class="nexttext"><b>${esc(next.text)}</b></p><a class="btn primary big" href="${nextHref}">${esc(next.cta)} →</a></div>`;
   const hubHtml = () => `${back(`#person/${esc(p.id)}`, esc(p.name))}<h1>Sessione ${s.number}: ${esc(s.title)}</h1>${nextBox}
@@ -1445,7 +1448,7 @@ async function guide() {
   <p class="row"><button data-act="guideGo" data-to="guide-path">Come si usa l'app (9 passi)</button><button data-act="guideGo" data-to="guide-rules">Come condurre l'intervista (8 regole)</button></p>
   <div class="card" id="guide-path"><h2>Come si usa l'app, passo per passo</h2>
     <p class="small muted">Segui l'ordine. La pagina della sessione ha in cima «<b>Cosa fare ora</b>» con un solo pulsante, e due modalità: <b>Intervista</b> (una domanda per volta, a una mano, anche da telefono) e <b>Dopo l'intervista</b> (elenco numerato: trascrivi, correggi, rivedi, estrai, libro). «Vista completa» mostra tutto in una pagina. In basso compaiono suggerimenti brevi («Ho capito»); «Sono perso?» dice cosa fare e riapre il suggerimento. Dopo ogni risposta registrata compaiono <b>Aggiungi</b> (un'altra registrazione, la prima resta), <b>Rifai</b> (nuova versione: la precedente diventa «prova», con «Annulla») e, sotto «Altro…», <b>Elimina</b>.</p>
-    ${step(1, 'Crea la persona e il profilo', '<a href="#home">Persone</a> → Nuova persona → Profilo', 'Compila il profilo <b>prima</b> di registrare: luogo di nascita, luoghi, mestieri e soprattutto <b>«Nomi da riconoscere»</b> (familiari, animali, paesi, soprannomi). Servono a correggere i nomi che il motore sbaglia.', chip('Salva profilo'))}
+    ${step(1, 'Crea la persona e il profilo', '<a href="#home">Persone</a> → Nuova persona → Profilo (si apre da solo; «Salta per ora» se non vuoi)', 'Compila il profilo <b>prima</b> di registrare: luogo di nascita, luoghi, mestieri e soprattutto <b>«Nomi da riconoscere»</b> (familiari, animali, paesi, soprannomi). Servono a correggere i nomi che il motore sbaglia.', chip('Salva profilo'))}
     ${step(2, 'Registra i consensi', 'Persone → persona → «Registra il consenso» (schermata dedicata, interruttori grandi, «Salva e continua»)', 'Registrare, trascrivere, elaborazione AI, condivisione. Senza il consenso l\'app blocca il passo corrispondente.', chip('Salva consenso'))}
     ${step(3, 'Apri la sessione e rispondi alle domande', 'Sessione → «1 · Intervista» (o «Vista completa» → colonna «1. Intervista»)', 'Ogni domanda ha i pulsanti qui sotto. Sotto la domanda compaiono le sue risposte con l\'anteprima del testo.', `${chip('● Rispondi')} registra la risposta e la collega alla domanda<br>${chip('● Seconda versione')} rifà la risposta senza cancellare la prima<br>${chip('Fatta')} ${chip('Salta')} segnano la domanda; ${chip('Riapri')} annulla un tocco sbagliato`)}
     ${step(4, 'Registra o importa l\'audio', 'Sessione → «1 · Intervista» (registra) o «2 · Dopo l\'intervista» → Trascrivi (importa un file)', 'Meglio con cuffie o telefono a 15–20 cm: un microfono basso peggiora la trascrizione. Una conversazione libera, senza domande, o un file importato seguono lo stesso percorso. Le prove vanno segnate: restano fuori dal testo per l\'AI.', `${chip('● Registra')} ${chip('■ Ferma e salva')} ${chip('Importa file audio')}<br>${chip('Prova: non includere nel testo per l\'AI')} ${chip('Elimina registrazione…')} (3 passaggi, toglie audio e trascrizioni)`)}
