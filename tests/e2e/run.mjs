@@ -167,11 +167,19 @@ try {
   assert.equal(await page.locator('#cleanreview details').first().evaluate((d) => d.open), true);
   await page.locator('.rv [data-act=clRev][data-s=confirmed]').nth(1).click(); // names: first one «Scritto bene»
   await page.waitForSelector('.rv .badge:text("Confermato")');
+  // guided view: the step-3 counter and «Cosa fare ora» follow the review without leaving the page
+  await page.evaluate(() => { location.hash = location.hash.replace('/all', '/after/review'); });
+  await page.waitForSelector('details.step');
+  assert.match(await page.locator('details.step').nth(2).locator('.steptitle .muted').textContent(), /\d+ da rivedere/);
   const all = page.locator('[data-act=clAll][data-k=names]');
   await all.click(); assert.match(await all.textContent(), /Sicuro/); // two taps for «Tutti giusti»
   await all.click();
   await page.waitForFunction(() => !document.querySelector('[data-act=clAll]'));
   assert.equal(await page.locator('.rv[data-state=open]').count(), 0);
+  assert.match(await page.locator('details.step').nth(2).locator('.steptitle .muted').textContent(), /Niente da rivedere/);
+  assert.doesNotMatch(await page.locator('.nextbox .nexttext').first().textContent(), /dubbi|rivedere/);
+  await page.evaluate(() => { location.hash = location.hash.replace('/after/review', '/all'); });
+  await page.waitForSelector('[data-act=recStart]');
   if (process.env.KP_SHOTS) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#cleanreview').scrollIntoViewIfNeeded();
