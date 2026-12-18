@@ -1,6 +1,7 @@
 # CHANGELOG
 > Voci nuove in alto, una riga ciascuna.
 
+- 2026-12-18: corretto il contatore «N da rivedere» del passo 3 e il banner «Cosa fare ora»: ora si aggiornano subito dopo ogni revisione (prima solo uscendo e rientrando).
 - 2026-12-17: racconto fedele (decisione 0008): tabella `stories`, prompt «montare un capitolo», controlli `checkStory` (numeri, nomi, parole nuove, negazioni, [?], lunghezza, brani saltati), pagina «Racconto per capitoli» con revisione per paragrafo, libro con capitoli raccontati; kit `montare-capitolo.md`.
 - 2026-12-17: correzione per risposta: «Correggi le pronte (N)» fa un solo prompt per le risposte non ancora corrette; ogni incollo è una versione che copre quelle risposte (`recording_ids`), la più recente per risposta è quella corrente; `answerTimings` misura i tempi dai timestamp esistenti.
 - 2026-12-17: registrazione a prova di chiusura: ogni secondo i pezzi d'audio sono scritti nell'archivio (`draft.js`, nessun cambio di schema); se Safari chiude la pagina compare «Registrazione interrotta» con Recupera (salva l'originale, SHA-256) o Scarta (con conferma); avviso se il salvataggio di sicurezza non funziona.
