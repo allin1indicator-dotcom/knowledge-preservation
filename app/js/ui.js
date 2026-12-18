@@ -15,7 +15,7 @@ import { buildStoryUnits, currentStories, storyParagraphText, FLAG_LABELS } from
 import { buildStoryPrompt } from './prompts.js';
 import { buildBook, bookBody, bookHtml, BOOK_CSS } from './book.js';
 import { slug } from './util.js';
-import { nextStep, afterSteps } from './nextstep.js';
+import { nextStep, afterSteps, profileSteps } from './nextstep.js';
 import { splitDuplicates } from './dedupe.js';
 import { TIPS } from './tips.js';
 import { LocalAsr, WHISPER_MODELS } from './asr.js';
@@ -320,6 +320,8 @@ ACT.stFix = async (el) => {
 // «Cosa fare ora» for a person: the next step of the latest session, computed from state only.
 function personNext(p, snap, consent) {
   const sessions = snap.sessions.filter((x) => x.person_id === p.id).sort((a, b) => a.number - b.number);
+  const pr = profileSteps(p);
+  if (pr.state === 'todo') return { text: pr.note, cta: 'Compila il profilo', href: `#person/${esc(p.id)}/profile` };
   if (!consent.record_audio) return { text: 'Manca il consenso a registrare', cta: 'Registra il consenso', href: consentHref(p.id, `person/${p.id}`) };
   const s = sessions.at(-1);
   if (!s) return { text: 'Nessuna sessione ancora', cta: 'Nuova sessione', act: 'newSession' };
@@ -391,7 +393,7 @@ async function person(id, sub, fromEnc) {
     ${area('bio_context', 'Contesto (cosa sai già della sua vita)', p.bio_context)}
     ${field('avoid_topics', 'Argomenti delicati o da evitare', p.avoid_topics)}
     <label>Aree da non proporre</label><div class="grid">${AREAS.filter((a) => a.id !== 'closing').map((a) => check(`avoid_${a.id}`, a.title, (p.avoid_areas || []).includes(a.id))).join('')}</div>
-    <p><button class="primary">Salva profilo</button></p>
+    <p><button class="primary">Salva profilo</button> ${profileSteps(p).state === 'todo' ? `<button type="button" data-act="skipProfile" data-id="${esc(id)}">Salta per ora</button>` : ''}</p>
   </form>`; return; }
   if (sub === 'plan') { app.innerHTML = `${back}<h1>Piano e domande · ${esc(p.name)}</h1>
   <h2>Piano delle interviste</h2>
@@ -644,10 +646,10 @@ async function session(id, sub, stepParam) {
   </div>`;
 
   // ---- guided modes: hub, live interview, after-interview list. «Vista completa» is the page below. ----
-  const ctx = { consent, session: s, recs, trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
+  const ctx = { person: p, consent, session: s, recs, trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
   const next = nextStep(ctx);
   const base = `#session/${esc(id)}`;
-  const nextHref = next.go === 'consent' ? `#person/${esc(p.id)}` : next.go === 'live' ? `${base}/live` : next.go === 'after:book' ? `${base}/after/book` : `${base}/after/${next.go.split(':')[1]}`;
+  const nextHref = next.go === 'profile' ? `#person/${esc(p.id)}/profile` : next.go === 'consent' ? `#person/${esc(p.id)}` : next.go === 'live' ? `${base}/live` : next.go === 'after:book' ? `${base}/after/book` : `${base}/after/${next.go.split(':')[1]}`;
   const back = (href, label) => `<p class="small"><a href="${href}">← ${label}</a></p>`;
   const nextBox = `<div class="card nextbox"><p class="small muted">Cosa fare ora</p><p class="nexttext"><b>${esc(next.text)}</b></p><a class="btn primary big" href="${nextHref}">${esc(next.cta)} →</a></div>`;
   const hubHtml = () => `${back(`#person/${esc(p.id)}`, esc(p.name))}<h1>Sessione ${s.number}: ${esc(s.title)}</h1>${nextBox}
@@ -842,6 +844,7 @@ ACT.clRev = async (el) => {
   await A.reviewCleanup(el.dataset.id, el.dataset.c, el.dataset.k, el.dataset.i, el.dataset.s);
   await refreshReview(el.dataset.id);
 };
+ACT.skipProfile = async (el) => { await A.updatePerson(el.dataset.id, { profile_skipped: true }); location.hash = `person/${el.dataset.id}`; };
 ACT.addKnownNames = async (el) => {
   const p = await A.mustGet('persons', el.dataset.id); const snap = await A.snapshot();
   const have = new Set([p.birthplace, p.spouse_name, ...list(p.places), ...list(p.known_names)].map((x) => String(x || '').toLowerCase()));
