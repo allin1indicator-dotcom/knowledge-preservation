@@ -15,7 +15,7 @@ import { buildStoryUnits, currentStories, storyParagraphText, FLAG_LABELS } from
 import { buildStoryPrompt } from './prompts.js';
 import { buildBook, bookBody, bookHtml, BOOK_CSS } from './book.js';
 import { slug } from './util.js';
-import { nextStep, afterSteps } from './nextstep.js';
+import { nextStep, afterSteps, profileStep } from './nextstep.js';
 import { splitDuplicates } from './dedupe.js';
 import { TIPS } from './tips.js';
 import { LocalAsr, WHISPER_MODELS } from './asr.js';
@@ -217,7 +217,7 @@ async function home() {
 }
 FORM.newPerson = async (f, d) => {
   const p = await A.createPerson({ name: d.name, birth_year: d.birth_year ? Number(d.birth_year) : null, birthplace: d.birthplace, country: 'IT' });
-  location.hash = `person/${p.id}`;
+  location.hash = `person/${p.id}/profile`; // guided: profile comes before consent (decision 0009)
 };
 
 // ---------- person ----------
@@ -319,6 +319,8 @@ ACT.stFix = async (el) => {
 };
 // «Cosa fare ora» for a person: the next step of the latest session, computed from state only.
 function personNext(p, snap, consent) {
+  const prof = profileStep(p);
+  if (prof.state !== 'done') return { text: prof.note, cta: prof.title, href: `#person/${esc(p.id)}/profile` };
   const sessions = snap.sessions.filter((x) => x.person_id === p.id).sort((a, b) => a.number - b.number);
   if (!consent.record_audio) return { text: 'Manca il consenso a registrare', cta: 'Registra il consenso', href: consentHref(p.id, `person/${p.id}`) };
   const s = sessions.at(-1);
@@ -391,7 +393,7 @@ async function person(id, sub, fromEnc) {
     ${area('bio_context', 'Contesto (cosa sai già della sua vita)', p.bio_context)}
     ${field('avoid_topics', 'Argomenti delicati o da evitare', p.avoid_topics)}
     <label>Aree da non proporre</label><div class="grid">${AREAS.filter((a) => a.id !== 'closing').map((a) => check(`avoid_${a.id}`, a.title, (p.avoid_areas || []).includes(a.id))).join('')}</div>
-    <p><button class="primary">Salva profilo</button></p>
+    <p class="row"><button class="primary big">Salva e continua</button>${p.profile_done || p.profile_skipped ? '' : `<button type="button" data-act="profileSkip" data-id="${esc(id)}">Salta per ora</button>`}</p>
   </form>`; return; }
   if (sub === 'plan') { app.innerHTML = `${back}<h1>Piano e domande · ${esc(p.name)}</h1>
   <h2>Piano delle interviste</h2>
@@ -456,9 +458,11 @@ FORM.profile = async (f, d) => {
     bio_context: d.bio_context, avoid_topics: d.avoid_topics,
     avoid_areas: AREAS.map((a) => a.id).filter((x) => d[`avoid_${x}`]),
     ...Object.fromEntries(bool.map((b) => [b, !!d[b]])),
+    profile_done: true, profile_skipped: false,
   };
   await A.updatePerson(f.dataset.id, patch); toast('Profilo salvato'); location.hash = `person/${f.dataset.id}`;
 };
+ACT.profileSkip = async (el) => { await A.updatePerson(el.dataset.id, { profile_skipped: true }); toast('Profilo saltato: lo completi quando vuoi'); location.hash = `person/${el.dataset.id}`; };
 FORM.addQuestion = async (f, d) => { await A.addQuestion(f.dataset.id, { text: d.text }); await rerender(); };
 ACT.qStatus = async (el) => { await A.markQuestion(el.dataset.id, el.dataset.s); await rerender(); };
 async function qContext(id) {
@@ -644,10 +648,10 @@ async function session(id, sub, stepParam) {
   </div>`;
 
   // ---- guided modes: hub, live interview, after-interview list. «Vista completa» is the page below. ----
-  const ctx = { consent, session: s, recs, trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
+  const ctx = { person: p, consent, session: s, recs, trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
   const next = nextStep(ctx);
   const base = `#session/${esc(id)}`;
-  const nextHref = next.go === 'consent' ? `#person/${esc(p.id)}` : next.go === 'live' ? `${base}/live` : next.go === 'after:book' ? `${base}/after/book` : `${base}/after/${next.go.split(':')[1]}`;
+  const nextHref = next.go === 'profile' ? `#person/${esc(p.id)}/profile` : next.go === 'consent' ? `#person/${esc(p.id)}` : next.go === 'live' ? `${base}/live` : next.go === 'after:book' ? `${base}/after/book` : `${base}/after/${next.go.split(':')[1]}`;
   const back = (href, label) => `<p class="small"><a href="${href}">← ${label}</a></p>`;
   const nextBox = `<div class="card nextbox"><p class="small muted">Cosa fare ora</p><p class="nexttext"><b>${esc(next.text)}</b></p><a class="btn primary big" href="${nextHref}">${esc(next.cta)} →</a></div>`;
   const hubHtml = () => `${back(`#person/${esc(p.id)}`, esc(p.name))}<h1>Sessione ${s.number}: ${esc(s.title)}</h1>${nextBox}

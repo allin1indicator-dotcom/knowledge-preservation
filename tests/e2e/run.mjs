@@ -39,6 +39,8 @@ try {
   await page.fill('#f-birth_year', '1938');
   await page.fill('#f-birthplace', 'Cerreto');
   await page.click('form[data-form=newPerson] button');
+  await page.waitForSelector('form[data-form=profile]'); // guided: profile first
+  await page.click('[data-act=profileSkip]');
   await page.waitForSelector('h1:has-text("Giuseppe Rossi")');
 
   step('no consent: session recording disabled');
@@ -416,6 +418,8 @@ try {
   await page.goto(`${BASE}#home`);
   await page.fill('#f-name', 'Maria Bianchi');
   await page.click('form[data-form=newPerson] button');
+  await page.waitForSelector('form[data-form=profile]');
+  await page.click('[data-act=profileSkip]');
   await page.waitForSelector('.nextbox >> text=Manca il consenso a registrare');
   await page.click('.nextbox a');
   await page.waitForSelector('form[data-form=consentGo]');

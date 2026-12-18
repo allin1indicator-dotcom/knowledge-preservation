@@ -3,7 +3,7 @@
 Formato di `archive.json` nell'esportazione e delle tabelle IndexedDB. Gli `id` sono stringhe uniche con prefisso (`p_`, `c_`, `s_`, `r_`, `t_`, `k_`, `q_`, `a_`). Date in ISO 8601 UTC, tempi audio in secondi.
 
 ## persons
-`id, name, birth_year, birthplace, country, places[], professions[], skills[], spouse_name, has_children, has_grandchildren, military, emigrated, business, interests, bio_context, avoid_topics, avoid_areas[], created_at, updated_at, created_by`
+`id, name, birth_year, birthplace, country, places[], professions[], skills[], spouse_name, has_children, has_grandchildren, military, emigrated, business, interests, bio_context, avoid_topics, avoid_areas[], known_names[], profile_done?, profile_skipped? (booleani, assenti = passo da fare), created_at, updated_at, created_by`
 
 ## consents (storia append-only)
 `id, person_id, scopes{record_audio, record_video, transcribe, ai_processing, share_family, share_organization, share_public}, method (verbal_recorded|written|verbal_witnessed), decided_by, evidence, notes, recorded_by, given_at, supersedes`
