@@ -364,7 +364,7 @@ test('recording file name carries the question when there is one', () => {
 });
 
 // ---- nextStep: the one thing to do now ----
-import { nextStep, afterSteps } from '../app/js/nextstep.js';
+import { nextStep, afterSteps, profileStep } from '../app/js/nextstep.js';
 import { collectKnownNames, parseCleanupAnswer } from '../app/js/cleanup.js';
 test('nextStep follows the session state', () => {
   const base = { consent: ALL, session: { status: 'planned' }, recs: [], trs: [], knowledge: [], cleanups: [] };
@@ -387,6 +387,22 @@ test('nextStep follows the session state', () => {
   const all = { ...fresh, knowledge: [{ transcript_id: 't1', review: { status: 'confirmed' } }] };
   assert.equal(nextStep(all).go, 'after:book');
   assert.deepEqual(afterSteps(all).map((s) => s.state), ['done', 'done', 'done', 'done', 'done', 'todo']);
+});
+
+test('profile is the guided step before consent', () => {
+  const base = { consent: { ...ALL, record_audio: false }, session: { status: 'planned' }, recs: [] };
+  assert.equal(nextStep(base).go, 'consent'); // without person: unchanged behaviour
+  const empty = { name: 'Anna' };
+  const n = nextStep({ ...base, person: empty });
+  assert.equal(n.go, 'profile');
+  assert.match(n.text, /anno di nascita.*luogo di nascita.*nomi da riconoscere/);
+  assert.deepEqual(profileStep({ birth_year: 1940, known_names: [] }).missing, ['luogo di nascita', 'nomi da riconoscere']);
+  assert.equal(nextStep({ ...base, person: { ...empty, profile_done: true } }).go, 'consent');
+  assert.equal(nextStep({ ...base, person: { ...empty, profile_skipped: true } }).go, 'consent');
+  assert.equal(nextStep({ ...base, consent: ALL, person: { ...empty, profile_done: true } }).go, 'live');
+  const full = { birth_year: 1940, birthplace: 'Lomagna', known_names: ['Rosa'] };
+  assert.match(nextStep({ ...base, person: full }).text, /Controlla e conferma/);
+  assert.equal(profileStep(null), null);
 });
 
 test('cleanup parser ignores greetings and comments outside the code block', () => {

@@ -30,9 +30,24 @@ export function afterSteps({ consent, recs = [], trs = [], knowledge = [], clean
   ];
 }
 
-// The single next action: { key, text, cta, go } where go is consent | live | after:<step> | book.
+// Profile as the guided step BEFORE consent. Core fields drive the interview questions and the names the AI must keep right.
+// done = the person marked it finished (profile_done) or skipped it (profile_skipped); the first is what the UI will set on «Salva e continua».
+const PROFILE_CORE = [['birth_year', 'anno di nascita'], ['birthplace', 'luogo di nascita'], ['known_names', 'nomi da riconoscere']];
+const has = (v) => (Array.isArray(v) ? v.length > 0 : v != null && String(v).trim() !== '');
+export function profileStep(person) {
+  if (!person) return null;
+  const missing = PROFILE_CORE.filter(([k]) => !has(person[k])).map(([, label]) => label);
+  const state = person.profile_done || person.profile_skipped ? 'done' : 'todo';
+  return { key: 'profile', who: 'you', title: 'Compila il profilo', state, missing,
+    note: state === 'done' ? 'Profilo fatto' : missing.length ? `Mancano: ${missing.join(', ')}` : 'Controlla e conferma il profilo' };
+}
+
+// The single next action: { key, text, cta, go } where go is profile | consent | live | after:<step> | book.
+// ctx.person is optional: without it the profile step is not part of the flow (old behaviour).
 export function nextStep(ctx) {
-  const { consent, session, recs = [] } = ctx;
+  const { consent, session, recs = [], person } = ctx;
+  const prof = profileStep(person);
+  if (prof && prof.state !== 'done') return { key: 'profile', text: prof.note, cta: prof.title, go: 'profile' };
   if (!consent.record_audio) return { key: 'consent', text: 'Manca il consenso a registrare', cta: 'Registra il consenso', go: 'consent' };
   if (session.status !== 'done') {
     return recs.length
