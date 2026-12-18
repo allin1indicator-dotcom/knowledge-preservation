@@ -542,7 +542,7 @@ function knowledgeReport(p, data) {
     for (const k of list) {
       const s = ses[k.session_id]; const r = rec[k.recording_id];
       md += `\n### ${k.title}\n${k.statement}\n`;
-      if (k.quote) md += `\n> «${k.quote}»\n`;
+      if (k.quote) md += `\n> «${k.quote}»${k.quote_basis === 'reviewed_text' ? ' (dal testo rivisto)' : ''}\n`;
       md += `\n- Fonte: sessione ${s?.number ?? '?'} del ${s?.date ?? '?'}${r ? `, ${r.filename}` : ''}${k.time_start != null ? `, ${fmt(k.time_start)}–${fmt(k.time_end)}` : ''}, segmenti ${k.segment_ids.join(', ') || '—'}\n`;
       md += `- Natura: ${k.nature} · Revisione: ${REVIEW_STATES[k.review.status]}${k.review.note ? ` (${k.review.note})` : ''}\n`;
       if (k.people.length || k.places.length || k.period) md += `- Persone: ${k.people.join(', ') || '—'} · Luoghi: ${k.places.join(', ') || '—'} · Periodo: ${k.period || '—'}\n`;

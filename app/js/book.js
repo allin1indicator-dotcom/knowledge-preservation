@@ -32,7 +32,7 @@ export function bookBody(book, { play = false } = {}) {
   const sub = [p.birth_year && `nato/a nel ${p.birth_year}`, p.birthplace && `a ${p.birthplace}`].filter(Boolean).join(' ');
   const item = ({ k, session }) => `<section class="bk-item">
     <h3>${esc(k.title)}</h3>
-    ${k.quote ? `<blockquote>«${esc(k.quote)}»</blockquote><p class="bk-sum">${esc(k.statement)}</p>` : `<p>${esc(k.statement)}</p>`}
+    ${k.quote ? `<blockquote>«${esc(k.quote)}»</blockquote>${k.quote_basis === 'reviewed_text' ? '<p class="bk-src">Citazione dal testo rivisto</p>' : ''}<p class="bk-sum">${esc(k.statement)}</p>` : `<p>${esc(k.statement)}</p>`}
     <p class="bk-src">Sessione ${session?.number ?? '?'}, ${esc(session?.date || '')}${k.places.length ? ` · ${esc(k.places.join(', '))}` : ''}${k.period ? ` · ${esc(k.period)}` : ''}${play && k.recording_id && k.time_start != null ? ` <button data-act="play" data-rec="${esc(k.recording_id)}" data-t="${k.time_start}">▶ Ascolta</button>` : ''}</p></section>`;
   return `<header class="bk-head"><h1>${esc(p.name)}</h1>${sub ? `<p class="bk-sub">${esc(sub)}</p>` : ''}
     <p class="bk-note">Le parole tra virgolette sono quelle del narratore. I capitoli raccontati sono montati con l'aiuto di un'intelligenza artificiale usando solo le sue frasi, e riletti da una persona. I riassunti sono stati preparati con l'aiuto di un'intelligenza artificiale e riletti da una persona. Opinioni e ricordi sono riportati come sono stati raccontati.</p></header>

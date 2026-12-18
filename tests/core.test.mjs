@@ -455,6 +455,8 @@ test('extraction from the reviewed text: ids R1-s2 map back to the transcript; a
   const k = out.imported[0];
   assert.equal(k.transcript_id, t.id); assert.deepEqual(k.segment_ids, ['s1']);
   assert.equal(k.quote, 'Il fiume Adda passava a Cerreto.'); assert.equal(k.quote_basis, 'reviewed_text');
+  const { bookBody } = await import('../app/js/book.js');
+  assert.match(bookBody({ person: { name: 'X' }, openQuestions: [], chapters: [{ title: 'C', items: [{ k, session: null }] }] }), /Citazione dal testo rivisto/);
   assert.deepEqual(k.origin.basis, { cleanup_id: v.id, version: 1, corrections_applied: 1 });
   assert.equal(k.nature, 'ai_interpretation'); assert.equal(k.review.status, 'unreviewed');
 });
