@@ -328,6 +328,8 @@ function personNext(p, snap, consent) {
   const sub = n.go === 'live' ? 'live' : `after/${n.go.split(':')[1]}`;
   return { text: `Sessione ${s.number}: ${n.text}`, cta: n.cta, href: `#session/${esc(s.id)}/${sub}` };
 }
+const STEP_BADGE = { done: '✓ fatto', todo: '→ da fare', blocked: '🔒 bloccato' };
+const stepSummary = (st, i) => `<summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted">${esc(st.note)}</span></span><span class="who who-${st.who}">${{ app: 'App', ai: 'Assistente', you: 'Tu' }[st.who]}</span><span class="badge">${STEP_BADGE[st.state]}</span></summary>`;
 const nextBannerHtml = (n, pid) => `<div class="card nextbox"><p class="small muted">Cosa fare ora</p><p class="nexttext"><b>${esc(n.text)}</b></p>${n.act ? `<button class="primary big" data-act="${n.act}" data-id="${esc(pid)}">${esc(n.cta)} →</button>` : `<a class="btn primary big" href="${n.href}">${esc(n.cta)} →</a>`}</div>`;
 
 const CONSENT_HELP = {
@@ -649,7 +651,7 @@ async function session(id, sub, stepParam) {
   const base = `#session/${esc(id)}`;
   const nextHref = next.go === 'consent' ? `#person/${esc(p.id)}` : next.go === 'live' ? `${base}/live` : next.go === 'after:book' ? `${base}/after/book` : `${base}/after/${next.go.split(':')[1]}`;
   const back = (href, label) => `<p class="small"><a href="${href}">← ${label}</a></p>`;
-  const nextBox = `<div class="card nextbox"><p class="small muted">Cosa fare ora</p><p class="nexttext"><b>${esc(next.text)}</b></p><a class="btn primary big" href="${nextHref}">${esc(next.cta)} →</a></div>`;
+  const nextBox = `<div class="card nextbox" id="nextbox"><p class="small muted">Cosa fare ora</p><p class="nexttext"><b>${esc(next.text)}</b></p><a class="btn primary big" href="${nextHref}">${esc(next.cta)} →</a></div>`;
   const hubHtml = () => `${back(`#person/${esc(p.id)}`, esc(p.name))}<h1>Sessione ${s.number}: ${esc(s.title)}</h1>${nextBox}
     <div class="grid"><a class="btn big" href="${base}/live"><span>1 · Intervista<br><span class="small muted">domande una alla volta e registrazione</span></span></a>
     <a class="btn big" href="${base}/after"><span>2 · Dopo l'intervista<br><span class="small muted">trascrivi, correggi, rivedi, libro</span></span></a></div>
@@ -737,7 +739,6 @@ async function session(id, sub, stepParam) {
   const afterHtml = () => {
     const steps = afterSteps(ctx);
     const want = stepParam || (next.go.startsWith('after:') ? next.go.split(':')[1] : '');
-    const badge = { done: '✓ fatto', todo: '→ da fare', blocked: '🔒 bloccato' };
     const body = {
       transcribe: `<label for="audiofile">Importa un file audio o video (originale, es. da Memo Vocali → Salva su File)</label>
         <input id="audiofile" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.webm" multiple data-change="importAudio" data-id="${esc(id)}" ${consent.record_audio ? '' : 'disabled'}><div id="importres" class="small" role="status"></div>
@@ -750,7 +751,7 @@ async function session(id, sub, stepParam) {
       book: `<p class="row"><a class="btn primary" href="#story/${esc(p.id)}">Racconto per capitoli</a><a class="btn" href="#book/${esc(p.id)}">Libro di famiglia</a><a class="btn" href="#knowledge/${esc(p.id)}">Rivedi la conoscenza</a><a class="btn primary" href="#archive">Backup</a></p>`,
     };
     return `${back(base, 'Sessione')}<h1>Dopo l'intervista · ${esc(p.name)}</h1>${nextBox}
-      ${steps.map((st, i) => `<details class="step ${st.state}" ${st.key === want ? 'open' : ''}><summary><span class="stepnum">${i + 1}</span><span class="steptitle"><b>${esc(st.title)}</b><br><span class="small muted">${esc(st.note)}</span></span><span class="who who-${st.who}">${{ app: 'App', ai: 'Assistente', you: 'Tu' }[st.who]}</span><span class="badge">${badge[st.state]}</span></summary><div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
+      ${steps.map((st, i) => `<details class="step ${st.state}" data-step="${st.key}" ${st.key === want ? 'open' : ''}>${stepSummary(st, i)}<div class="stepbody">${body[st.key]}</div></details>`).join('')}`;
   };
   if (!['all', 'live', 'after'].includes(sub)) { app.innerHTML = hubHtml(); return; }
   const lostHelp = `<p><b>Cosa fare ora:</b> ${esc(next.text)}</p><p><a class="btn primary mini" href="${nextHref}">${esc(next.cta)} →</a></p>`;
@@ -879,6 +880,22 @@ async function refreshReview(sid) {
   const nb = tmp.firstElementChild;
   nb.querySelectorAll('details').forEach((d, k) => { if (k < was.length) d.open = was[k]; });
   box.replaceWith(nb); window.scrollTo(0, y);
+  await refreshAfterStatus(s, snap);
+}
+// Keep the step list summaries and «Cosa fare ora» in step with the review, without redrawing the page.
+async function refreshAfterStatus(s, snap) {
+  const consent = await A.consentFor(s.person_id);
+  const trs = snap.transcripts.filter((t) => t.session_id === s.id);
+  const ctx = { consent, session: s, recs: snap.recordings.filter((r) => r.session_id === s.id), trs, knowledge: snap.knowledge.filter((k) => trs.some((t) => t.id === k.transcript_id)), cleanups: s.cleanups || [] };
+  afterSteps(ctx).forEach((st, i) => {
+    const d = document.querySelector(`details.step[data-step="${st.key}"]`);
+    if (d) { d.className = `step ${st.state}`; d.querySelector('summary').outerHTML = stepSummary(st, i); }
+  });
+  const nb = document.getElementById('nextbox'); if (!nb) return;
+  const n = nextStep(ctx); const base = `#session/${esc(s.id)}`;
+  const href = n.go === 'consent' ? `#person/${esc(s.person_id)}` : n.go === 'live' ? `${base}/live` : `${base}/after/${n.go.split(':')[1]}`;
+  nb.querySelector('.nexttext b').textContent = n.text;
+  const a = nb.querySelector('a'); a.textContent = `${n.cta} →`; a.setAttribute('href', href);
 }
 function cleanupPaste(s, consent, from) {
   return `<div class="card"><h3>Incolla la risposta</h3>

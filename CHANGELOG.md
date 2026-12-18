@@ -2,6 +2,7 @@
 > Voci nuove in alto, una riga ciascuna.
 
 - 2026-12-17: racconto fedele (decisione 0008): tabella `stories`, prompt «montare un capitolo», controlli `checkStory` (numeri, nomi, parole nuove, negazioni, [?], lunghezza, brani saltati), pagina «Racconto per capitoli» con revisione per paragrafo, libro con capitoli raccontati; kit `montare-capitolo.md`.
+- 2026-12-18: corretto passo 3 «Dopo l'intervista»: dopo ogni revisione di dubbi e nomi il contatore «N da rivedere», lo stato dei passi e il banner «Cosa fare ora» si aggiornano subito, senza uscire e rientrare (`refreshAfterStatus`).
 - 2026-12-17: correzione per risposta: «Correggi le pronte (N)» fa un solo prompt per le risposte non ancora corrette; ogni incollo è una versione che copre quelle risposte (`recording_ids`), la più recente per risposta è quella corrente; `answerTimings` misura i tempi dai timestamp esistenti.
 - 2026-12-17: registrazione a prova di chiusura: ogni secondo i pezzi d'audio sono scritti nell'archivio (`draft.js`, nessun cambio di schema); se Safari chiude la pagina compare «Registrazione interrotta» con Recupera (salva l'originale, SHA-256) o Scarta (con conferma); avviso se il salvataggio di sicurezza non funziona.
 - 2026-12-17: corretto «Copiato» falso su «Prepara e copia il testo» (correzione ed estrazione dal testo rivisto): il testo stava in un riquadro chiuso e non veniva copiato; ora si apre il riquadro e si usa `navigator.clipboard`, con avviso onesto se fallisce; test e2e sul contenuto degli appunti.
